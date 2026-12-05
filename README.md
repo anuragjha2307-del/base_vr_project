@@ -161,3 +161,4 @@ Assets/
 3. To test in **VR**, connect your **Meta Quest 3S / Quest Pro / Vive Pro Eye** via OpenXR and press **Play**.
 4. To test on **PC without a headset**, disconnect the headset link and press **Play** (`XR Interaction Simulator` activates automatically).
 5. Use **`[N]`** for Day/Night mode, **`[C]`** for Desktop Broadcast camera views, **`[E]`** for the Eye-Tracking Research Lab, and **`[O]`** for Temporal Occlusion Training.
+Contributed by Kashish Gahelot.
