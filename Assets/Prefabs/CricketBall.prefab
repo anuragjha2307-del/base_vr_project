@@ -163,9 +163,20 @@ MonoBehaviour:
   spinAxis: {x: 0, y: 1, z: 0}
   spinRPM: 1800
   lateSwingOnly: 0
+  isSpinDelivery: 0
+  spinTurnDirection: 0
+  pitchTurnFactor: 1
   postBounceLateralVelocity: 0
   postBounceVerticalMultiplier: 1
   postBounceForwardMultiplier: 1
+  battingCreaseZ: 1.22
+  deliveryLength: 2
+  targetArrivalHeightAtCrease: -1
+  useTargetLockedCreaseX: 0
+  targetCreaseX: 0.1
+  showPitchBounceMarker: 1
+  pitchMarkerDuration: 2.6
+  enableBallTrailInGameplay: 0
   pitchBounceClip: {fileID: 0}
   batHitClip: {fileID: 0}
   pitchDustParticles: {fileID: 0}
@@ -178,7 +189,7 @@ TrailRenderer:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 5084517867237778545}
-  m_Enabled: 1
+  m_Enabled: 0
   m_CastShadows: 1
   m_ReceiveShadows: 1
   m_DynamicOccludee: 1
@@ -219,7 +230,7 @@ TrailRenderer:
   m_SortingLayer: 0
   m_SortingOrder: 0
   m_MaskInteraction: 0
-  m_Time: 0.45
+  m_Time: 0.25
   m_PreviewTimeScale: 1
   m_Parameters:
     serializedVersion: 3
@@ -229,7 +240,7 @@ TrailRenderer:
       m_Curve:
       - serializedVersion: 3
         time: 0
-        value: 0.04
+        value: 0.02
         inSlope: 0
         outSlope: 0
         tangentMode: 0
@@ -238,7 +249,7 @@ TrailRenderer:
         outWeight: 0.33333334
       - serializedVersion: 3
         time: 1
-        value: 0.005
+        value: 0
         inSlope: 0
         outSlope: 0
         tangentMode: 0

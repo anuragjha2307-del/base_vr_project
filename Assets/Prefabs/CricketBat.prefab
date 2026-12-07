@@ -241,8 +241,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::TwoHandedVRBat
   primaryAttachTop: {fileID: 7399213015547548348}
   secondaryAttachBottom: {fileID: 288717686111302778}
-  ergonomicAttachPitch: 35
+  ergonomicAttachPitch: 25
   handleLocalAxis: {x: 0, y: 1, z: 0}
+  followSmoothFactor: 0.65
+  enableSubtleSwingAssist: 1
+  minAssistSwingSpeed: 3.5
+  maxAssistRadius: 0.14
+  assistLerpFactor: 0.25
+  assistCreaseWindowMeters: 0.6
+  battingCreaseZ: 1.22
+  sweetSpotLocalOffset: {x: 0, y: 0.26, z: 0.01}
   creaseRestPosition: {x: 0.18, y: 0.82, z: 1.38}
   creaseRestEuler: {x: 12, y: 0, z: -8}
   floatAtCreaseWhenReleased: 1
@@ -261,13 +269,14 @@ MonoBehaviour:
   batMass: 1.2
   sweetSpotRestitution: 0.68
   edgeRestitution: 0.35
-  misHitRestitution: 0.25
+  misHitRestitution: 0.28
   sweetSpotCenter: {x: 0, y: 0.26, z: 0.01}
   sweetSpotSize: {x: 0.135, y: 0.3, z: 0.09}
   grabInteractable: {fileID: 889006112316804689}
   sweetSpotHitClip: {fileID: 0}
   edgeHitClip: {fileID: 0}
   handleHitClip: {fileID: 0}
+  minImpactVolume: 0.78
   impactSparks: {fileID: 0}
 --- !u!1 &3707444858539524458
 GameObject:

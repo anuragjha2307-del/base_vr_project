@@ -72,6 +72,102 @@ public class StadiumBuilder : MonoBehaviour
         Instance = this;
     }
 
+    private void Start()
+    {
+        EnsureRuntimeReferencesCached();
+        if (isNightMode)
+        {
+            SetNightMode(true);
+        }
+    }
+
+    /// <summary>
+    /// Re-caches all stadium sky, sun, floodlight SpotLights, 6x4 LED cell materials,
+    /// volumetric light beam objects, and perimeter LED board materials if the stadium was
+    /// baked into the scene in Edit Mode (so non-serialized private lists are never empty).
+    /// </summary>
+    private void EnsureRuntimeReferencesCached()
+    {
+        GameObject stadium = GameObject.Find("--- INTERNATIONAL CRICKET STADIUM ---");
+        if (stadium == null) return;
+
+        if (_skyMat == null)
+        {
+            Transform skyTr = stadium.transform.Find("Daytime_SkyDome");
+            if (skyTr != null)
+            {
+                Renderer r = skyTr.GetComponent<Renderer>();
+                if (r != null) _skyMat = r.sharedMaterial;
+            }
+        }
+        if (_daySkyTex == null)
+        {
+            _daySkyTex = BuildSkyGradientTexture(skyGroundColor, skyHorizonColor, skyMidColor, skyZenithColor);
+        }
+        if (_nightSkyTex == null)
+        {
+            _nightSkyTex = BuildSkyGradientTexture(
+                new Color(0.055f, 0.122f, 0.239f),
+                new Color(0.055f, 0.122f, 0.239f),
+                new Color(0.035f, 0.082f, 0.165f),
+                new Color(0.020f, 0.043f, 0.102f)
+            );
+        }
+
+        if (_primarySunLight == null)
+        {
+            foreach (Light l in stadium.GetComponentsInChildren<Light>(true))
+            {
+                if (l.type == LightType.Directional) { _primarySunLight = l; break; }
+            }
+            if (_primarySunLight == null)
+            {
+                foreach (Light l in FindObjectsByType<Light>(FindObjectsSortMode.None))
+                {
+                    if (l.type == LightType.Directional) { _primarySunLight = l; break; }
+                }
+            }
+        }
+
+        if (_floodlightSpots.Count == 0)
+        {
+            foreach (Light l in stadium.GetComponentsInChildren<Light>(true))
+            {
+                if (l.type == LightType.Spot) _floodlightSpots.Add(l);
+            }
+        }
+
+        if (_floodlightCellMats.Count == 0 || _floodlightBeams.Count == 0 || _floodlightLedMat == null || _perimeterLedMat == null)
+        {
+            foreach (Renderer r in stadium.GetComponentsInChildren<Renderer>(true))
+            {
+                string n = r.gameObject.name;
+                if (n.StartsWith("LED_Cell_") && r.sharedMaterial != null)
+                {
+                    if (!_floodlightCellMats.Contains(r.sharedMaterial)) _floodlightCellMats.Add(r.sharedMaterial);
+                }
+                else if (n.StartsWith("Floodlight_Beam_") || n == "Volumetric_LightBeam")
+                {
+                    if (!_floodlightBeams.Contains(r.gameObject)) _floodlightBeams.Add(r.gameObject);
+                }
+                else if ((n == "LampFace" || n == "Floodlight_LampFace") && _floodlightLedMat == null)
+                {
+                    _floodlightLedMat = r.sharedMaterial;
+                }
+                else if ((n.Contains("LED_Board") || n.Contains("PerimeterBoard")) && _perimeterLedMat == null)
+                {
+                    _perimeterLedMat = r.sharedMaterial;
+                }
+            }
+        }
+
+        if (_bloomVolume == null)
+        {
+            GameObject volObj = GameObject.Find("Night_Bloom_GlobalVolume");
+            if (volObj != null) _bloomVolume = volObj.GetComponent<UnityEngine.Rendering.Volume>();
+        }
+    }
+
     private void Update()
     {
 #if ENABLE_INPUT_SYSTEM
@@ -93,6 +189,7 @@ public class StadiumBuilder : MonoBehaviour
     /// </summary>
     public void SetNightMode(bool night)
     {
+        EnsureRuntimeReferencesCached();
         isNightMode = night;
 
         // 1. Skybox Dome & Atmospheric Horizon Fog
