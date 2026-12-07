@@ -360,9 +360,30 @@ public class CricketGameManager : MonoBehaviour
             _stadiumAudio.PlayOneShot(_cheerClip, scoredRuns == 6 ? 0.9f : 0.65f);
         }
 
+        // Live Hinglish/English Commentary + Night Match Six Fireworks & Floodlight Show
+        if (CommentaryManager.Instance != null)
+        {
+            if (scoredRuns >= 6) CommentaryManager.Instance.OnSix();
+            else if (scoredRuns >= 4) CommentaryManager.Instance.OnFour();
+            else if (scoredRuns == 0 && isLegalDelivery && ballSpawner != null && ballSpawner.deliveryLength == BallSpawner.DeliveryLength.Yorker)
+                CommentaryManager.Instance.OnYorker();
+        }
+        if (scoredRuns >= 6 && StadiumPyroAndLightShow.Instance != null)
+        {
+            StadiumPyroAndLightShow.Instance.OnSix();
+        }
+
         if (BowlerAIAgent.Instance != null)
         {
             BowlerAIAgent.Instance.RecordBallOutcome(scoredRuns, false, banner);
+        }
+        if (WalkInPlaceLocomotion.Instance != null)
+        {
+            WalkInPlaceLocomotion.Instance.NotifyBallOutcomeFinalized();
+        }
+        if (MatchTelemetryLogger.Instance != null)
+        {
+            MatchTelemetryLogger.Instance.NotifyBallFinalized(banner);
         }
 
         OnBallOutcome?.Invoke(banner, scoredRuns);
@@ -386,6 +407,19 @@ public class CricketGameManager : MonoBehaviour
         {
             WicketHighlightRecorder.Instance.TriggerWicketHighlight(dismissalReason);
         }
+        if (CommentaryManager.Instance != null)
+        {
+            string upper = (dismissalReason ?? "").ToUpperInvariant();
+            if (upper.Contains("LBW")) CommentaryManager.Instance.OnLBW();
+            else if (upper.Contains("CAUGHT") || upper.Contains("CATCH")) CommentaryManager.Instance.OnCaught();
+            else if (ballSpawner != null && ballSpawner.deliveryLength == BallSpawner.DeliveryLength.Yorker && UnityEngine.Random.value < 0.45f)
+                CommentaryManager.Instance.OnYorker();
+            else CommentaryManager.Instance.OnBowled();
+        }
+        if (StadiumPyroAndLightShow.Instance != null)
+        {
+            StadiumPyroAndLightShow.Instance.OnWicket();
+        }
         if (_stadiumAudio != null && _wicketClip != null)
         {
             _stadiumAudio.PlayOneShot(_wicketClip, 0.9f);
@@ -399,6 +433,14 @@ public class CricketGameManager : MonoBehaviour
         if (BowlerAIAgent.Instance != null)
         {
             BowlerAIAgent.Instance.RecordBallOutcome(0, true, lastOutcomeBanner);
+        }
+        if (WalkInPlaceLocomotion.Instance != null)
+        {
+            WalkInPlaceLocomotion.Instance.NotifyBallOutcomeFinalized();
+        }
+        if (MatchTelemetryLogger.Instance != null)
+        {
+            MatchTelemetryLogger.Instance.NotifyBallFinalized(lastOutcomeBanner);
         }
 
         OnBallOutcome?.Invoke(lastOutcomeBanner, 0);

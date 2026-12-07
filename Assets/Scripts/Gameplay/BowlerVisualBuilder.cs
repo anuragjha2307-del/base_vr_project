@@ -35,25 +35,65 @@ public static class BowlerVisualBuilder
         visualRoot.transform.SetParent(bowlerRoot, false);
         refs.visualRoot = visualRoot.transform;
 
-        Shader urpLit = Shader.Find("Universal Render Pipeline/Lit");
+        // Optional Humanoid .fbx / .glb drop-in from Resources/Characters/BowlerHumanoid or Assets/Models/Bowler/
+        GameObject importedPrefab = Resources.Load<GameObject>("Characters/BowlerHumanoid");
+#if UNITY_EDITOR
+        if (importedPrefab == null && UnityEditor.AssetDatabase.IsValidFolder("Assets/Models/Bowler"))
+        {
+            string[] guids = UnityEditor.AssetDatabase.FindAssets("t:Model t:Prefab", new[] { "Assets/Models/Bowler" });
+            foreach (string guid in guids)
+            {
+                string path = UnityEditor.AssetDatabase.GUIDToAssetPath(guid);
+                GameObject cand = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                if (cand != null) { importedPrefab = cand; break; }
+            }
+        }
+#endif
+        if (importedPrefab != null)
+        {
+            GameObject modelInst = Object.Instantiate(importedPrefab, visualRoot.transform);
+            modelInst.name = "Bowler_HumanoidModel";
+            Animator anim = modelInst.GetComponentInChildren<Animator>();
+            if (anim != null && anim.isHuman)
+            {
+                Transform rHand = anim.GetBoneTransform(HumanBodyBones.RightMiddleProximal) ?? anim.GetBoneTransform(HumanBodyBones.RightHand);
+                if (rHand != null)
+                {
+                    GameObject sock = new GameObject("BowlerHandSocket");
+                    sock.transform.SetParent(rHand, false);
+                    sock.transform.localPosition = new Vector3(0f, -0.04f, 0.015f);
+                    refs.handSocket = sock.transform;
+                }
+                return refs;
+            }
+        }
+
+        Shader urpLit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+
+        // Sky-blue & royal-blue Indian team kit matching attached bowler image, Wicket Keeper & Fielders
+        Color skyBlue = new Color(0.22f, 0.60f, 0.91f);    // #3898E8
+        Color royalBlue = new Color(0.07f, 0.27f, 0.71f);  // #1245B5
+        Color orangeAccent = new Color(0.95f, 0.42f, 0.12f);
+
         Material jerseyMat = CreateLitMaterial(urpLit, Color.white, CreateGradientTexture(
-            new Color(0.96f, 0.72f, 0.14f),  // Golden shoulders/collar
-            new Color(0.84f, 0.13f, 0.20f),  // Crimson chest
-            new Color(0.07f, 0.36f, 0.44f)   // Teal lower waist
-        ), 0.14f);
+            royalBlue, // Royal-blue collar/shoulder yoke
+            skyBlue,   // Sky-blue chest
+            skyBlue    // Sky-blue lower torso
+        ), 0.16f);
 
         Material pantsMat = CreateLitMaterial(urpLit, Color.white, CreateGradientTexture(
-            new Color(0.92f, 0.68f, 0.16f),  // Gold upper hip
-            new Color(0.46f, 0.14f, 0.30f),  // Plum mid thigh
-            new Color(0.07f, 0.36f, 0.44f)   // Teal lower leg
-        ), 0.12f);
+            royalBlue,
+            royalBlue,
+            new Color(0.05f, 0.22f, 0.60f)
+        ), 0.14f);
 
-        Material goldAccentMat = CreateLitMaterial(urpLit, new Color(0.96f, 0.72f, 0.14f), null, 0.18f);
-        Material skinMat = CreateLitMaterial(urpLit, new Color(0.68f, 0.47f, 0.35f), null, 0.22f);
-        Material hairMat = CreateLitMaterial(urpLit, new Color(0.08f, 0.07f, 0.07f), null, 0.08f);
-        Material eyeMat = CreateLitMaterial(urpLit, new Color(0.06f, 0.06f, 0.06f), null, 0.6f);
-        Material shoeMat = CreateLitMaterial(urpLit, new Color(0.93f, 0.95f, 0.97f), null, 0.30f);
-        Material shoeSoleMat = CreateLitMaterial(urpLit, new Color(0.06f, 0.42f, 0.48f), null, 0.22f);
+        Material royalSleeveMat = CreateLitMaterial(urpLit, royalBlue, null, 0.18f);
+        Material skinMat = CreateLitMaterial(urpLit, new Color(0.66f, 0.46f, 0.34f), null, 0.22f);
+        Material hairMat = CreateLitMaterial(urpLit, new Color(0.07f, 0.06f, 0.06f), null, 0.10f);
+        Material eyeMat = CreateLitMaterial(urpLit, new Color(0.05f, 0.05f, 0.05f), null, 0.6f);
+        Material shoeMat = CreateLitMaterial(urpLit, new Color(0.95f, 0.96f, 0.98f), null, 0.32f);
+        Material shoeSoleMat = CreateLitMaterial(urpLit, new Color(0.80f, 0.12f, 0.14f), null, 0.24f); // White & red spiked cricket shoes
+        Material crestMat = CreateLitMaterial(urpLit, new Color(0.95f, 0.80f, 0.24f), null, 0.35f);
 
         // Pelvis (sculpted hip block)
         CreateMeshObject("Pelvis", visualRoot.transform, new Vector3(0f, 0.92f, 0f),
@@ -81,12 +121,15 @@ public static class BowlerVisualBuilder
                 ( 0.57f, 0.068f, 0.068f, 0.005f)  // Base of neck
             }, 22, true, true), jerseyMat);
 
-        // Collar & Neck
+        // Royal-blue Collar + Team Crest + Neck
         CreateMeshObject("Collar", torsoPivot.transform, new Vector3(0f, 0.535f, 0.005f),
             BuildLoftedTube(new (float y, float rx, float rz, float zOff)[] {
                 (0.00f, 0.088f, 0.086f, 0.002f),
                 (0.03f, 0.078f, 0.078f, 0.004f)
-            }, 16, false, false), goldAccentMat);
+            }, 16, false, false), royalSleeveMat);
+
+        CreateMeshObject("TeamCrest", torsoPivot.transform, new Vector3(-0.085f, 0.38f, 0.138f),
+            BuildSphereMesh(0.022f, 10), crestMat);
 
         CreateMeshObject("Neck", torsoPivot.transform, new Vector3(0f, 0.55f, 0.005f),
             BuildLoftedTube(new (float y, float rx, float rz, float zOff)[] {
@@ -147,13 +190,13 @@ public static class BowlerVisualBuilder
         rShoulder.transform.localPosition = new Vector3(0.225f, 0.46f, 0.005f);
         refs.bowlingShoulderPivot = rShoulder.transform;
 
-        // Sleeve + Deltoid + Upper Arm
+        // Royal-Blue Sleeve + Deltoid + Upper Arm
         CreateMeshObject("RightSleeve", rShoulder.transform, Vector3.zero,
             BuildLoftedTube(new (float y, float rx, float rz, float zOff)[] {
                 (-0.02f, 0.068f, 0.068f, 0f),
                 ( 0.06f, 0.064f, 0.064f, 0f),
                 ( 0.12f, 0.056f, 0.056f, 0f)
-            }, 14, true, false), goldAccentMat);
+            }, 14, true, false), royalSleeveMat);
 
         CreateMeshObject("RightUpperArm", rShoulder.transform, Vector3.zero,
             BuildLoftedTube(new (float y, float rx, float rz, float zOff)[] {
@@ -188,9 +231,9 @@ public static class BowlerVisualBuilder
                 ( 0.15f, 0.018f, 0.010f, 0f)
             }, 12, true, true), skinMat);
 
-        GameObject handSocket = new GameObject("RightHandSocket");
+        GameObject handSocket = new GameObject("BowlerHandSocket");
         handSocket.transform.SetParent(rWrist.transform, false);
-        handSocket.transform.localPosition = new Vector3(0f, 0.11f, 0.038f);
+        handSocket.transform.localPosition = new Vector3(0f, 0.11f, 0.04f);
         refs.handSocket = handSocket.transform;
 
         // Left Non-Bowling Arm (hanging downward in local -Y so flexion rotates cleanly)
@@ -204,7 +247,7 @@ public static class BowlerVisualBuilder
                 ( 0.02f, 0.068f, 0.068f, 0f),
                 (-0.06f, 0.064f, 0.064f, 0f),
                 (-0.12f, 0.056f, 0.056f, 0f)
-            }, 14, true, false), jerseyMat);
+            }, 14, true, false), royalSleeveMat);
 
         CreateMeshObject("LeftUpperArm", lShoulder.transform, Vector3.zero,
             BuildLoftedTube(new (float y, float rx, float rz, float zOff)[] {

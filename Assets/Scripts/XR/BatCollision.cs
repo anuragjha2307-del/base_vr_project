@@ -248,45 +248,51 @@ public class BatCollision : MonoBehaviour
         }
 
         if (CricketLBWManager.Instance != null) CricketLBWManager.Instance.NotifyBatHit();
+        if (WalkInPlaceLocomotion.Instance != null) WalkInPlaceLocomotion.Instance.NotifyBatHit();
 
         BatHitZone hitZone = ClassifyHitZone(contactPoint);
 
         float restitution = sweetSpotRestitution;
-        float hapticAmplitude = 0.95f;
-        float hapticDuration = 0.18f;
-        float hapticFreqHz = 95f;
+        float zoneExitSpeedMultiplier = 1.25f; // Sweet spot 1.25x power boost
+        float hapticAmplitude = 0.90f;
+        float hapticDuration = 0.12f;
+        float hapticFreqHz = 85f;
         AudioClip soundToPlay = sweetSpotHitClip;
 
         switch (hitZone)
         {
             case BatHitZone.SweetSpot:
                 restitution = sweetSpotRestitution;
-                hapticAmplitude = 1.0f;
-                hapticDuration = 0.20f;
+                zoneExitSpeedMultiplier = 1.25f;
+                hapticAmplitude = 0.90f;
+                hapticDuration = 0.12f;
                 hapticFreqHz = 85f;
                 soundToPlay = sweetSpotHitClip;
                 break;
 
             case BatHitZone.BladeEdge:
                 restitution = edgeRestitution;
-                hapticAmplitude = 0.85f;
-                hapticDuration = 0.12f;
+                zoneExitSpeedMultiplier = 0.65f;
+                hapticAmplitude = 0.35f;
+                hapticDuration = 0.05f;
                 hapticFreqHz = 230f;
                 soundToPlay = edgeHitClip;
                 break;
 
             case BatHitZone.Toe:
                 restitution = misHitRestitution;
-                hapticAmplitude = 0.90f;
-                hapticDuration = 0.14f;
+                zoneExitSpeedMultiplier = 0.72f;
+                hapticAmplitude = 0.55f;
+                hapticDuration = 0.08f;
                 hapticFreqHz = 180f;
                 soundToPlay = handleHitClip;
                 break;
 
             case BatHitZone.Handle:
                 restitution = misHitRestitution;
-                hapticAmplitude = 0.75f;
-                hapticDuration = 0.16f;
+                zoneExitSpeedMultiplier = 0.65f;
+                hapticAmplitude = 0.45f;
+                hapticDuration = 0.08f;
                 hapticFreqHz = 240f;
                 soundToPlay = handleHitClip;
                 break;
@@ -307,23 +313,48 @@ public class BatCollision : MonoBehaviour
         Vector3 relativeVelocity = ballVelocity - batVelocityAtPoint;
         float normalRelVel = Vector3.Dot(relativeVelocity, normalFromBatToBall);
 
-        // Smooth, predictable rebound along bat face normal + swing vector
-        Vector3 outVel = ballVelocity;
-        if (normalRelVel < 0f)
+        Vector3 outVel;
+        if (hitZone == BatHitZone.BladeEdge)
         {
-            outVel -= (1.0f + restitution) * normalRelVel * normalFromBatToBall;
+            // Realistic grazing edge deflection toward Slips / Third Man / Fine Leg at 0.65x reduced speed
+            Vector3 localContact = transform.InverseTransformPoint(contactPoint);
+            float edgeSideSign = localContact.x >= 0f ? 1f : -1f;
+            Vector3 lateralEdgeDir = transform.right * edgeSideSign;
+            Vector3 grazingDir = (ballVelocity.normalized * 0.55f + lateralEdgeDir * 0.65f + Vector3.up * 0.22f).normalized;
+            float baseEdgeSpeed = Mathf.Max(8f, ballVelocity.magnitude) * zoneExitSpeedMultiplier;
+            outVel = grazingDir * baseEdgeSpeed;
         }
         else
         {
-            outVel += normalFromBatToBall * (Mathf.Max(7f, batVelocityAtPoint.magnitude) * (0.55f + restitution * 0.45f));
-        }
+            // Dynamic Shot Direction Mapping: blend swing velocity vector with bat blade normal
+            // Early swing -> Mid-Wicket/Square Leg | Straight -> Long-On/Long-Off | Late/Open face -> Cover/Point/Third Man
+            outVel = ballVelocity;
+            if (normalRelVel < 0f)
+            {
+                outVel -= (1.0f + restitution) * normalRelVel * normalFromBatToBall;
+            }
+            else
+            {
+                outVel += normalFromBatToBall * (Mathf.Max(7f, batVelocityAtPoint.magnitude) * (0.55f + restitution * 0.45f));
+            }
 
-        outVel += batVelocityAtPoint * 0.75f;
+            if (batVelocityAtPoint.sqrMagnitude > 0.25f)
+            {
+                Vector3 swingDir = batVelocityAtPoint.normalized;
+                Vector3 blendedDir = (normalFromBatToBall * 0.58f + swingDir * 0.42f).normalized;
+                float rawSpeed = (outVel.magnitude + batVelocityAtPoint.magnitude * 0.65f) * zoneExitSpeedMultiplier;
+                outVel = blendedDir * Mathf.Clamp(rawSpeed, 6.5f, 44f);
+            }
+            else
+            {
+                outVel *= zoneExitSpeedMultiplier;
+            }
 
-        // Guarantee clean forward pop off the willow face
-        if (Vector3.Dot(outVel, normalFromBatToBall) < 5.5f)
-        {
-            outVel += normalFromBatToBall * 5.5f;
+            // Guarantee clean forward pop off the willow face
+            if (Vector3.Dot(outVel, normalFromBatToBall) < 5.5f)
+            {
+                outVel += normalFromBatToBall * 5.5f;
+            }
         }
 
         ballRb.linearVelocity = outVel;
@@ -352,10 +383,25 @@ public class BatCollision : MonoBehaviour
                         swing.ClassifiedShot.ToString());
                 }
             }
+
+            if (MatchTelemetryLogger.Instance != null)
+            {
+                string zoneStr = hitZone == BatHitZone.BladeEdge ? "Edge" : hitZone.ToString();
+                string dirZone = swing != null ? swing.ClassifiedShot.ToString() : "Straight";
+                float swingSpd = swing != null ? swing.PeakBatHeadSpeedMs : batVelocityAtPoint.magnitude;
+                MatchTelemetryLogger.Instance.NotifyBatContact(swingSpd, zoneStr, outVel, dirZone);
+            }
+        }
+        else if (MatchTelemetryLogger.Instance != null)
+        {
+            string zoneStr = hitZone == BatHitZone.BladeEdge ? "Edge" : hitZone.ToString();
+            MatchTelemetryLogger.Instance.NotifyBatContact(batVelocityAtPoint.magnitude, zoneStr, outVel, "Straight");
         }
 
         float impactScale = Mathf.Clamp01(relativeVelocity.magnitude / 26f);
-        float finalAmp = Mathf.Clamp(hapticAmplitude * (0.65f + 0.35f * impactScale), 0.55f, 1.0f);
+        float finalAmp = hitZone == BatHitZone.BladeEdge
+            ? hapticAmplitude
+            : Mathf.Clamp(hapticAmplitude * (0.75f + 0.25f * impactScale), 0.30f, 1.0f);
         TriggerHapticFeedback(finalAmp, hapticDuration, hapticFreqHz);
         PlayImpactAudio(soundToPlay, relativeVelocity.magnitude);
         SpawnImpactVFX(contactPoint, normalFromBatToBall);

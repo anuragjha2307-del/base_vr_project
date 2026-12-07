@@ -605,9 +605,9 @@ public class WicketKeeperController : MonoBehaviour
             {
                 if (b == null || b == _heldBall || b.Rb == null || b.Rb.isKinematic) continue;
                 BallOutcomeTracker tracker = b.GetComponent<BallOutcomeTracker>();
-                if (tracker != null && (tracker.IsFinalized || tracker.ballDead)) continue;
+                if (tracker != null && tracker.ballDead) continue;
 
-                if (b.Rb.linearVelocity.z < -1.0f && b.transform.position.z > transform.position.z - 0.6f)
+                if (b.Rb.linearVelocity.z < -0.5f && b.transform.position.z > transform.position.z - 0.8f)
                 {
                     float distZ = Mathf.Abs(b.transform.position.z - transform.position.z);
                     if (distZ < bestDistZ)
@@ -721,21 +721,21 @@ public class WicketKeeperController : MonoBehaviour
             }
         }
 
-        // TIER 1: Standard Clean Gather (dX < 0.6m) + Swept Z-plane crossing check so fast/low balls never tunnel past!
+        // TIER 1: Standard Clean Gather + Swept Z-plane crossing check so fast/low/spin balls never tunnel past!
         currentState = KeeperState.TrackingBall;
-        float desiredX = Mathf.Clamp(predX, _baseStancePos.x - standardGatherMaxDeltaX, _baseStancePos.x + standardGatherMaxDeltaX);
+        float desiredX = Mathf.Clamp(predX, _baseStancePos.x - 1.35f, _baseStancePos.x + 1.35f);
         Vector3 pos = transform.position;
-        pos.x = Mathf.MoveTowards(pos.x, desiredX, Time.deltaTime * 6.5f);
+        pos.x = Mathf.MoveTowards(pos.x, desiredX, Time.deltaTime * 9.0f);
         transform.position = pos;
 
-        if (ballPos.z <= 0.65f)
+        if (ballPos.z <= 0.85f)
         {
             Vector3 socketPos = _gloveSocket != null ? _gloveSocket.position : transform.position + Vector3.up * 0.65f;
             float distToSocket = Vector3.Distance(ballPos, socketPos);
-            bool crossedKeeperPlane = _prevTrackedBallZ >= transform.position.z - 0.25f && ballPos.z <= transform.position.z + 0.65f;
-            bool withinLateralGather = Mathf.Abs(ballPos.x - transform.position.x) <= 1.25f && ballPos.y <= highCatchMaxY;
+            bool crossedKeeperPlane = _prevTrackedBallZ >= transform.position.z - 0.35f && ballPos.z <= transform.position.z + 0.85f;
+            bool withinLateralGather = Mathf.Abs(ballPos.x - transform.position.x) <= 1.50f && ballPos.y <= highCatchMaxY + 0.25f;
 
-            if (distToSocket <= gatherReachRadius || (crossedKeeperPlane && withinLateralGather))
+            if (distToSocket <= Mathf.Max(gatherReachRadius, 0.75f) || (crossedKeeperPlane && withinLateralGather))
             {
                 GatherBall(_trackedBall, false);
                 return;
@@ -760,13 +760,25 @@ public class WicketKeeperController : MonoBehaviour
     {
         if (_trackedBall == null || _heldBall != null || _isDesperateMissDive) return;
         Vector3 ballPos = _trackedBall.transform.position;
-        if (ballPos.z > 0.80f) return;
+        if (ballPos.z > 0.85f)
+        {
+            _prevTrackedBallZ = ballPos.z;
+            return;
+        }
 
         Vector3 socketPos = _gloveSocket != null ? _gloveSocket.position : transform.position + Vector3.up * 0.65f;
-        if (Vector3.Distance(ballPos, socketPos) <= diveCatchRadius)
+        bool directHit = Vector3.Distance(ballPos, socketPos) <= Mathf.Max(diveCatchRadius, 0.85f);
+        bool sweptDiveCatch = _prevTrackedBallZ >= transform.position.z - 0.40f &&
+                              ballPos.z <= transform.position.z + 0.85f &&
+                              Mathf.Abs(ballPos.x - transform.position.x) <= 1.75f &&
+                              ballPos.y <= highCatchMaxY + 0.35f;
+
+        if (directHit || sweptDiveCatch)
         {
             GatherBall(_trackedBall, true);
+            return;
         }
+        _prevTrackedBallZ = ballPos.z;
     }
 
     private IEnumerator ExecuteParabolicDiveRoutine(KeeperState diveType, Vector3 landingPos, Vector3 interceptPoint, float diveSign)

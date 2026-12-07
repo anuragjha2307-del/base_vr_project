@@ -31,12 +31,38 @@ public class BallPhysics : MonoBehaviour
     public bool lateSwingOnly = false;
 
     [Header("Post-Bounce Seam Cut & Spin Turn")]
+    [Tooltip("True when bowled by a Spin Bowler (75-95 km/h); false for Fast Bowler (125-150 km/h).")]
+    public bool isSpinDelivery = false;
+    [Tooltip("Spin direction for spin deliveries: +1 = Off-Break (turns inward to RHB), -1 = Leg-Break (turns away from RHB), 0 = Straight/Flipper.")]
+    public float spinTurnDirection = 0f;
+    [Tooltip("Pitch wear/turn multiplier (0.7 = flat deck, 1.0 = normal, 1.35 = Day-5 turner).")]
+    [Range(0.5f, 1.5f)]
+    public float pitchTurnFactor = 1.0f;
     [Tooltip("Lateral X velocity kick applied immediately upon pitching (Incutter, Outcutter, OffSpin, LegSpin, Googly).")]
     public float postBounceLateralVelocity = 0f;
-    [Tooltip("Vertical Y bounce multiplier upon pitching (<1 = Flipper skid, >1 = TopSpin/Seam extra bounce).")]
+    [Tooltip("Additional vertical Y bounce multiplier upon pitching (<1 = Flipper skid, >1 = TopSpin/Seam extra bounce).")]
     public float postBounceVerticalMultiplier = 1.0f;
-    [Tooltip("Forward Z speed multiplier upon pitching (>1 = Flipper fast skid).")]
+    [Tooltip("Additional forward Z speed multiplier upon pitching (>1 = Flipper fast skid).")]
     public float postBounceForwardMultiplier = 1.0f;
+    [Tooltip("Batting popping crease Z coordinate used to measure delivery pitch length (Yorker/Full/Good/Short).")]
+    public float battingCreaseZ = 1.22f;
+    [Tooltip("Assigned delivery length classification for authentic post-bounce rebound height.")]
+    public BallSpawner.DeliveryLength deliveryLength = BallSpawner.DeliveryLength.Good;
+    [Tooltip("Target arrival height (meters) at the batting crease. If <= 0, auto-derived from pitch distance.")]
+    public float targetArrivalHeightAtCrease = -1f;
+    [Tooltip("When true (Spin Bowler), OnPitchBounce solves exact one-time postBounceVx so the ball turns sharply onto targetCreaseX.")]
+    public bool useTargetLockedCreaseX = false;
+    [Tooltip("Intended final X coordinate at the batting crease ([-0.35m, +0.35m] playable channel).")]
+    public float targetCreaseX = 0.10f;
+
+    [Header("Visual Pitch Bounce Marker")]
+    [Tooltip("Spawns a brief, subtle white ring decal on the exact pitchPoint where the ball bounced.")]
+    public bool showPitchBounceMarker = true;
+    public float pitchMarkerDuration = 2.6f;
+
+    [Header("Ball Trail (Disabled in Live VR Gameplay)")]
+    [Tooltip("Keep false during live VR gameplay so no red/white trajectory line clutters the pitch.")]
+    public bool enableBallTrailInGameplay = false;
 
     [Header("Audio & Effects")]
     public AudioClip pitchBounceClip;
@@ -48,10 +74,13 @@ public class BallPhysics : MonoBehaviour
     private SphereCollider _collider;
     private AudioSource _audioSource;
     private bool _hasPitched = false;
+    private Vector3 _preBounceVelocity;
     private float _crossSectionalArea;
     private static Material _cachedLeatherMaterial;
     private static Material _cachedWhiteLeatherMaterial;
     private static Material _cachedTrailMaterial;
+    private static Material _cachedPitchMarkerMaterial;
+    private static PhysicsMaterial _cachedCricketPitchPhysicsMat;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStaticCache()
@@ -59,6 +88,8 @@ public class BallPhysics : MonoBehaviour
         _cachedLeatherMaterial = null;
         _cachedWhiteLeatherMaterial = null;
         _cachedTrailMaterial = null;
+        _cachedPitchMarkerMaterial = null;
+        _cachedCricketPitchPhysicsMat = null;
     }
 
     public bool HasPitched => _hasPitched;
@@ -93,9 +124,23 @@ public class BallPhysics : MonoBehaviour
         if (ballTrail == null) ballTrail = GetComponent<TrailRenderer>();
         if (ballTrail != null)
         {
-            ballTrail.sharedMaterial = GetOrCreateTrailMaterial();
-            ballTrail.startColor = isNightMatch ? new Color(0.95f, 0.97f, 1.0f, 0.55f) : new Color(0.85f, 0.14f, 0.10f, 0.45f);
-            ballTrail.endColor = isNightMatch ? new Color(0.95f, 0.97f, 1.0f, 0.0f) : new Color(0.85f, 0.14f, 0.10f, 0.0f);
+            ballTrail.Clear();
+            ballTrail.enabled = enableBallTrailInGameplay;
+            if (enableBallTrailInGameplay)
+            {
+                ballTrail.sharedMaterial = GetOrCreateTrailMaterial();
+                ballTrail.startWidth = 0.02f;
+                ballTrail.endWidth = 0.0f;
+                ballTrail.startColor = new Color(0.95f, 0.97f, 1.0f, 0.18f);
+                ballTrail.endColor = new Color(0.95f, 0.97f, 1.0f, 0.0f);
+            }
+        }
+
+        // Guarantee no LineRenderer trajectory line is ever enabled on the ball itself in VR gameplay
+        LineRenderer ballLine = GetComponent<LineRenderer>();
+        if (ballLine != null)
+        {
+            ballLine.enabled = false;
         }
     }
 
@@ -285,20 +330,47 @@ public class BallPhysics : MonoBehaviour
     }
 
     /// <summary>
-    /// Configures Rigidbody and SphereCollider to exact ICC/MCC physical specs.
+    /// Creates and caches the official CricketPitchMaterial (Bounciness 0.72, Friction 0.25,
+    /// BounceCombine Maximum, FrictionCombine Minimum) shared by both Ball and Pitch colliders.
+    /// </summary>
+    public static PhysicsMaterial GetOrCreateCricketPitchPhysicsMaterial()
+    {
+        if (_cachedCricketPitchPhysicsMat != null) return _cachedCricketPitchPhysicsMat;
+
+        _cachedCricketPitchPhysicsMat = new PhysicsMaterial("CricketPitchMaterial")
+        {
+            bounciness = 0.72f,
+            dynamicFriction = 0.25f,
+            staticFriction = 0.25f,
+            bounceCombine = PhysicsMaterialCombine.Maximum,
+            frictionCombine = PhysicsMaterialCombine.Minimum
+        };
+        return _cachedCricketPitchPhysicsMat;
+    }
+
+    /// <summary>
+    /// Configures Rigidbody, SphereCollider, PhysicsMaterial, and 120 Hz fixed timestep
+    /// to exact ICC/MCC physical specs so high-speed balls never tunnel or die flat.
     /// </summary>
     public void ConfigurePhysicsProperties()
     {
+        // High-precision 120 Hz physics timestep for crisp fast-ball pitch contact
+        if (Time.fixedDeltaTime > 0.0085f)
+        {
+            Time.fixedDeltaTime = 0.008333f;
+        }
+
         if (_rb == null) _rb = GetComponent<Rigidbody>();
         if (_collider == null) _collider = GetComponent<SphereCollider>();
 
         _rb.mass = ballMass;
         _rb.interpolation = RigidbodyInterpolation.Interpolate;
         _rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
-        _rb.linearDamping = 0.05f;
+        _rb.linearDamping = 0.02f;
         _rb.angularDamping = 0.05f;
 
         _collider.radius = ballRadius;
+        _collider.sharedMaterial = GetOrCreateCricketPitchPhysicsMaterial();
         _crossSectionalArea = Mathf.PI * ballRadius * ballRadius;
     }
 
@@ -320,7 +392,7 @@ public class BallPhysics : MonoBehaviour
         if (ballTrail != null)
         {
             ballTrail.Clear();
-            ballTrail.enabled = true;
+            ballTrail.enabled = enableBallTrailInGameplay;
         }
     }
 
@@ -329,6 +401,10 @@ public class BallPhysics : MonoBehaviour
         if (_rb.isKinematic) return;
 
         Vector3 velocity = _rb.linearVelocity;
+        if (!_hasPitched)
+        {
+            _preBounceVelocity = velocity;
+        }
         float speed = velocity.magnitude;
 
         if (speed < 0.1f) return;
@@ -355,22 +431,191 @@ public class BallPhysics : MonoBehaviour
 
     private void OnCollisionEnter(Collision collision)
     {
-        // Check if hitting the Pitch surface
-        if (collision.gameObject.CompareTag("Pitch") || collision.gameObject.name.Contains("Pitch") || collision.gameObject.name.Contains("Ground"))
+        // Check if hitting the Pitch surface (supports both "CricketPitch" and "Pitch" tags/names)
+        if (collision.gameObject.CompareTag("Pitch") ||
+            collision.gameObject.name.Contains("Pitch") ||
+            collision.gameObject.name.Contains("Ground"))
         {
             if (!_hasPitched)
             {
                 _hasPitched = true;
-                ApplyPostBounceSeamAndSpinDeviation();
-                if (collision.contactCount > 0)
+                Vector3 pitchPt = collision.contactCount > 0 ? collision.GetContact(0).point : transform.position;
+                OnPitchBounce(pitchPt, collision);
+
+                if (CricketLBWManager.Instance != null) CricketLBWManager.Instance.NotifyBallPitched(pitchPt);
+                if (LBWSystem.Instance != null) LBWSystem.Instance.RecordBallPitch(pitchPt);
+                if (MatchTelemetryLogger.Instance != null && _rb != null)
                 {
-                    Vector3 pitchPt = collision.GetContact(0).point;
-                    if (CricketLBWManager.Instance != null) CricketLBWManager.Instance.NotifyBallPitched(pitchPt);
-                    if (LBWSystem.Instance != null) LBWSystem.Instance.RecordBallPitch(pitchPt);
+                    MatchTelemetryLogger.Instance.NotifyBallPitched(pitchPt, _rb.linearVelocity.magnitude);
                 }
                 PlayPitchBounceFeedback(collision);
+
+                if (showPitchBounceMarker)
+                {
+                    SpawnPitchBounceRing(pitchPt);
+                }
             }
         }
+    }
+
+    /// <summary>
+    /// Applies authentic cricket pitch bounce rules based on bowler type (Fast vs Spin),
+    /// delivery pitch length from the batting crease, lateral seam movement, and sharp spin turn.
+    /// </summary>
+    private void OnPitchBounce(Vector3 pitchPoint, Collision collision)
+    {
+        if (_rb == null || _rb.isKinematic) return;
+
+        // Use true pre-impact velocity so Unity's collision solver can never flatten a fast or loopy bounce
+        Vector3 inVel = _preBounceVelocity.sqrMagnitude > 1.0f ? _preBounceVelocity : -collision.relativeVelocity;
+        float incomingDownSpeed = Mathf.Max(Mathf.Abs(inVel.y), Mathf.Abs(collision.relativeVelocity.y), 2.5f);
+        float incomingZ = inVel.z; // Negative Z = traveling from bowler (+20m) toward striker (0m)
+        float incomingX = inVel.x;
+
+        // Distance ahead of batting popping crease (z = 1.22m)
+        float distFromCrease = Mathf.Max(0.12f, pitchPoint.z - battingCreaseZ);
+
+        float forwardZRetain;
+        float minReboundVy;
+        float maxReboundVy;
+        float defaultCreaseHeight;
+        float lateralKickX = postBounceLateralVelocity;
+
+        if (isSpinDelivery)
+        {
+            // B. SPIN BOWLER RULES (75-95 km/h): high grippy vertical bounce + realistic pace drop (0.72x Z)
+            forwardZRetain = 0.72f;
+            minReboundVy = 2.6f;
+            maxReboundVy = 5.4f;
+            defaultCreaseHeight = distFromCrease < 1.8f ? 0.24f : (distFromCrease < 4.5f ? 0.68f : 1.02f);
+
+            // Sharp spin turn off the pitch (+/-2.2 to +/-4.2 m/s) scaled by spinRPM & pitchTurnFactor
+            if (Mathf.Abs(lateralKickX) < 0.05f && Mathf.Abs(spinTurnDirection) > 0.01f)
+            {
+                float rpmNorm = Mathf.Clamp01((spinRPM - 1500f) / 1100f);
+                float turnMag = Mathf.Lerp(2.2f, 4.2f, rpmNorm) * pitchTurnFactor;
+                lateralKickX = Mathf.Sign(spinTurnDirection) * turnMag;
+            }
+            else if (Mathf.Abs(lateralKickX) >= 0.05f)
+            {
+                lateralKickX *= pitchTurnFactor;
+            }
+        }
+        else
+        {
+            // A. FAST BOWLER RULES (125-150 km/h): distinct arrival heights per pitch zone
+            if (distFromCrease <= 1.8f)
+            {
+                // 1. Yorker (0.2m - 1.5m from crease): ankle / toe-crusher (0.10m - 0.28m)
+                forwardZRetain = 0.90f;
+                minReboundVy = 0.8f;
+                maxReboundVy = 1.5f;
+                defaultCreaseHeight = Random.Range(0.10f, 0.28f);
+            }
+            else if (distFromCrease <= 4.8f)
+            {
+                // 2. Full / Half-Volley (2.5m - 4.5m): shin-to-knee (0.45m - 0.70m)
+                forwardZRetain = 0.89f;
+                minReboundVy = 2.2f;
+                maxReboundVy = 5.2f;
+                defaultCreaseHeight = Random.Range(0.45f, 0.70f);
+            }
+            else if (distFromCrease <= 7.8f)
+            {
+                // 3. Good Length (5.5m - 7.5m): hip / waist / top of stumps (0.85m - 1.15m), 88% Z-speed
+                forwardZRetain = 0.88f;
+                minReboundVy = 3.6f;
+                maxReboundVy = 6.2f;
+                defaultCreaseHeight = Random.Range(0.85f, 1.15f);
+            }
+            else
+            {
+                // 4. Short / Bouncer (8.5m - 11.5m): chest / shoulder / helmet (1.45m - 1.85m)
+                forwardZRetain = 0.87f;
+                minReboundVy = 5.2f;
+                maxReboundVy = 8.2f;
+                defaultCreaseHeight = Random.Range(1.45f, 1.85f);
+            }
+
+            // Crisp lateral seam deviation (+/-0.4 to +/-1.2 m/s) if no explicit cutter velocity was set
+            if (Mathf.Abs(lateralKickX) < 0.05f)
+            {
+                float seamSign = Random.value < 0.5f ? -1f : 1f;
+                lateralKickX = seamSign * Random.Range(0.4f, 1.2f);
+            }
+        }
+
+        // Keep ball cleanly above surface to prevent double-contact friction drag on bounce frame
+        Vector3 pos = transform.position;
+        float startY = Mathf.Max(pos.y, ballRadius + 0.004f);
+        pos.y = startY;
+        transform.position = pos;
+
+        float finalVz = incomingZ * forwardZRetain * postBounceForwardMultiplier;
+        float finalVx;
+
+        float tToCrease = distFromCrease / Mathf.Max(4.0f, Mathf.Abs(finalVz));
+
+        if (isSpinDelivery && useTargetLockedCreaseX)
+        {
+            // Target-locked single-impulse spin turn: hits exact targetCreaseX at batting crease without ever going wide
+            float solvedVx = (targetCreaseX - pitchPoint.x) / Mathf.Max(0.05f, tToCrease);
+            finalVx = Mathf.Clamp(solvedVx, -4.5f, 4.5f);
+        }
+        else
+        {
+            finalVx = incomingX + lateralKickX;
+        }
+
+        // Solve exact ballistic rebound vertical velocity (vy_rebound) from remaining flight time to batting crease
+        float desiredCreaseHeight = targetArrivalHeightAtCrease > 0.05f ? targetArrivalHeightAtCrease : defaultCreaseHeight;
+        desiredCreaseHeight = Mathf.Max(0.08f, desiredCreaseHeight * postBounceVerticalMultiplier);
+
+        float gMag = Mathf.Abs(Physics.gravity.y);
+        float solvedVy = ((desiredCreaseHeight - startY) + 0.5f * gMag * tToCrease * tToCrease) / Mathf.Max(0.03f, tToCrease);
+
+        // Clamp within authentic physical rebound envelope for this delivery zone
+        float scaledMinVy = minReboundVy * Mathf.Min(1.0f, postBounceVerticalMultiplier);
+        float scaledMaxVy = maxReboundVy * Mathf.Max(1.0f, postBounceVerticalMultiplier);
+        float targetReboundVy = Mathf.Clamp(solvedVy, scaledMinVy, scaledMaxVy);
+
+        _rb.linearVelocity = new Vector3(finalVx, targetReboundVy, finalVz);
+    }
+
+    private void SpawnPitchBounceRing(Vector3 pitchPoint)
+    {
+        GameObject ringObj = new GameObject("PitchBounceMarker");
+        ringObj.transform.position = new Vector3(pitchPoint.x, 0.006f, pitchPoint.z);
+
+        LineRenderer lr = ringObj.AddComponent<LineRenderer>();
+        lr.useWorldSpace = false;
+        lr.loop = true;
+        const int segs = 28;
+        lr.positionCount = segs;
+        lr.startWidth = 0.018f;
+        lr.endWidth = 0.018f;
+        lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        lr.receiveShadows = false;
+
+        if (_cachedPitchMarkerMaterial == null)
+        {
+            Shader s = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
+            _cachedPitchMarkerMaterial = new Material(s);
+        }
+        lr.sharedMaterial = _cachedPitchMarkerMaterial;
+
+        Color ringCol = isSpinDelivery ? new Color(0.55f, 0.92f, 1.0f, 0.85f) : new Color(1.0f, 1.0f, 1.0f, 0.85f);
+        lr.startColor = ringCol;
+        lr.endColor = ringCol;
+
+        const float radius = 0.14f;
+        for (int i = 0; i < segs; i++)
+        {
+            float a = (i / (float)segs) * Mathf.PI * 2f;
+            lr.SetPosition(i, new Vector3(Mathf.Cos(a) * radius, 0f, Mathf.Sin(a) * radius));
+        }
+
+        Destroy(ringObj, Mathf.Max(0.5f, pitchMarkerDuration));
     }
 
     private void PlayPitchBounceFeedback(Collision collision)
@@ -389,21 +634,6 @@ public class BallPhysics : MonoBehaviour
             pitchDustParticles.transform.forward = contact.normal;
             pitchDustParticles.Play();
         }
-    }
-
-    private void ApplyPostBounceSeamAndSpinDeviation()
-    {
-        if (_rb == null || _rb.isKinematic) return;
-
-        // Wait one physics tick or modify post-collision velocity directly
-        Vector3 v = _rb.linearVelocity;
-        v.x += postBounceLateralVelocity;
-        if (v.y > 0f)
-        {
-            v.y *= postBounceVerticalMultiplier;
-        }
-        v.z *= postBounceForwardMultiplier;
-        _rb.linearVelocity = v;
     }
 }
 

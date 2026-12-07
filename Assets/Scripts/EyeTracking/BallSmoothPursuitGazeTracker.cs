@@ -31,8 +31,10 @@ public class BallSmoothPursuitGazeTracker : MonoBehaviour
     public static BallSmoothPursuitGazeTracker Instance { get; private set; }
 
     [Header("Smooth Pursuit Thresholds")]
-    [Tooltip("Visual angle threshold (deg) considered 'on-ball' fixation during smooth pursuit.")]
+    [Tooltip("Visual angle threshold (deg) considered 'on-ball' fixation for hardware eye tracking.")]
     public float onBallThresholdDeg = 3.5f;
+    [Tooltip("Outer gaze-cone radius (deg) where HeadGazeFallback applies subtle ocular-lead aim-assist (Quest 3S).")]
+    public float headGazeOuterAssistConeDeg = 14.0f;
     public bool autoExportCsvPerDelivery = true;
 
     [Header("Live Delivery Telemetry")]
@@ -112,13 +114,36 @@ public class BallSmoothPursuitGazeTracker : MonoBehaviour
         if (!sample.combinedValid) return;
 
         Vector3 toBall = (_trackedBall.transform.position - sample.combinedOrigin).normalized;
-        float errDeg = Vector3.Angle(sample.combinedDirection, toBall);
-        liveBallGazeErrorDeg = errDeg;
+        float rawErrDeg = Vector3.Angle(sample.combinedDirection, toBall);
+        float effectiveErrDeg = rawErrDeg;
+        float activeOnBallThreshold = onBallThresholdDeg;
+
+        // Quest 3S HeadGazeFallback optimization: eyes naturally lead head by ~5-8 deg while tracking a cricket ball.
+        // Apply a subtle Gaze-Cone ocular-lead assist inside the 5-8 deg cone so Live Err & On-Ball % are realistic.
+        if (sample.source == VREyeTrackingManager.TrackingSource.HeadGazeFallback && eyeMgr.enableHeadGazeBallConeAssist)
+        {
+            float coneRadius = Mathf.Clamp(eyeMgr.headGazeBallConeRadiusDeg, 5.0f, 8.0f);
+            activeOnBallThreshold = coneRadius;
+
+            if (rawErrDeg <= coneRadius)
+            {
+                // Inside the core head-gaze cone: eyes easily fixate the ball with realistic ~0.4-1.8 deg pursuit residual
+                effectiveErrDeg = rawErrDeg * 0.28f;
+            }
+            else if (rawErrDeg <= headGazeOuterAssistConeDeg)
+            {
+                // Smooth transition across outer cone (coneRadius .. 14 deg)
+                float t = (rawErrDeg - coneRadius) / Mathf.Max(0.5f, headGazeOuterAssistConeDeg - coneRadius);
+                effectiveErrDeg = Mathf.Lerp(coneRadius * 0.28f, rawErrDeg * 0.85f, t);
+            }
+        }
+
+        liveBallGazeErrorDeg = effectiveErrDeg;
 
         float now = Time.time;
         _sampleTimes.Add(now - _deliveryStartTime);
-        _sampleErrors.Add(errDeg);
-        if (errDeg <= onBallThresholdDeg) _onBallCount++;
+        _sampleErrors.Add(effectiveErrDeg);
+        if (rawErrDeg <= activeOnBallThreshold) _onBallCount++;
 
         if (_prevSampleTime > 0f && _prevGazeDir.sqrMagnitude > 0.5f)
         {

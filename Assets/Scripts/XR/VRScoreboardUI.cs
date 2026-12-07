@@ -14,11 +14,13 @@ public class VRScoreboardUI : MonoBehaviour
     private Text _jumboScoreText;
     private Text _jumboDetailText;
     private Text _jumboOutcomeText;
+    private Text _jumboCommentaryText;
 
     private Text _standStatusText;
     private Text _standPresetBtnText;
     private Text _fieldingPresetBtnText;
     private Text _dayNightBtnText;
+    private Text _commentaryBtnText;
     private Image _fastBowlerBtnImg;
     private Image _spinBowlerBtnImg;
     private Text _speedMeterValueText;
@@ -57,6 +59,11 @@ public class VRScoreboardUI : MonoBehaviour
         {
             StadiumBuilder.Instance.OnNightModeChanged += OnNightModeChanged;
         }
+        if (CommentaryManager.Instance != null)
+        {
+            CommentaryManager.Instance.OnLanguageChanged += OnCommentaryLanguageChanged;
+            CommentaryManager.Instance.OnCommentaryLineSpoken += OnCommentarySpoken;
+        }
         RefreshUI();
     }
 
@@ -77,6 +84,27 @@ public class VRScoreboardUI : MonoBehaviour
         if (StadiumBuilder.Instance != null)
         {
             StadiumBuilder.Instance.OnNightModeChanged -= OnNightModeChanged;
+        }
+        if (CommentaryManager.Instance != null)
+        {
+            CommentaryManager.Instance.OnLanguageChanged -= OnCommentaryLanguageChanged;
+            CommentaryManager.Instance.OnCommentaryLineSpoken -= OnCommentarySpoken;
+        }
+    }
+
+    private void OnCommentaryLanguageChanged(CommentaryManager.CommentaryLanguage lang)
+    {
+        if (_commentaryBtnText != null && CommentaryManager.Instance != null)
+        {
+            _commentaryBtnText.text = CommentaryManager.Instance.GetLanguageButtonLabel();
+        }
+    }
+
+    private void OnCommentarySpoken(string line)
+    {
+        if (_jumboCommentaryText != null)
+        {
+            _jumboCommentaryText.text = $"MIC: {line}";
         }
     }
 
@@ -99,10 +127,27 @@ public class VRScoreboardUI : MonoBehaviour
         RefreshUI();
     }
 
+    public void BuildAllEditModePreviewCanvases()
+    {
+        _uiFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        if (_uiFont == null)
+        {
+            _uiFont = Font.CreateDynamicFontFromOSFont("Arial", 24);
+        }
+
+        BuildJumbotronCanvas();
+        BuildVRCreaseControlStand();
+        BuildVRSpeedMeterStand();
+        RefreshUI();
+    }
+
     private void BuildJumbotronCanvas()
     {
         GameObject jumboObj = GameObject.Find("Main_Scoreboard_Jumbotron");
         if (jumboObj == null) return;
+
+        Transform existing = jumboObj.transform.Find("Jumbotron_LiveScore_Canvas");
+        if (existing != null) DestroyImmediate(existing.gameObject);
 
         GameObject canvasObj = new GameObject("Jumbotron_LiveScore_Canvas");
         canvasObj.transform.SetParent(jumboObj.transform, false);
@@ -127,9 +172,10 @@ public class VRScoreboardUI : MonoBehaviour
         bgRt.offsetMin = Vector2.zero;
         bgRt.offsetMax = Vector2.zero;
 
-        _jumboScoreText = CreateText(canvasObj.transform, "ScoreText", new Vector2(0f, 110f), new Vector2(920f, 160f), 96, FontStyle.Bold, Color.white);
-        _jumboDetailText = CreateText(canvasObj.transform, "DetailText", new Vector2(0f, -15f), new Vector2(920f, 90f), 44, FontStyle.Normal, new Color(0.4f, 0.9f, 1f));
-        _jumboOutcomeText = CreateText(canvasObj.transform, "OutcomeText", new Vector2(0f, -135f), new Vector2(920f, 110f), 56, FontStyle.Bold, new Color(1f, 0.85f, 0.2f));
+        _jumboScoreText = CreateText(canvasObj.transform, "ScoreText", new Vector2(0f, 125f), new Vector2(920f, 150f), 94, FontStyle.Bold, Color.white);
+        _jumboDetailText = CreateText(canvasObj.transform, "DetailText", new Vector2(0f, 10f), new Vector2(920f, 80f), 42, FontStyle.Normal, new Color(0.4f, 0.9f, 1f));
+        _jumboOutcomeText = CreateText(canvasObj.transform, "OutcomeText", new Vector2(0f, -95f), new Vector2(920f, 95f), 54, FontStyle.Bold, new Color(1f, 0.85f, 0.2f));
+        _jumboCommentaryText = CreateText(canvasObj.transform, "CommentaryTicker", new Vector2(0f, -185f), new Vector2(940f, 70f), 32, FontStyle.Italic, new Color(0.85f, 0.96f, 1f), "");
     }
 
     private void BuildVRCreaseControlStand()
@@ -137,6 +183,17 @@ public class VRScoreboardUI : MonoBehaviour
         // Mount flush onto the upper-tier Stadium Jumbotron screen (detached from player rig / near-field stand)
         GameObject targetJumbotron = GameObject.Find("Jumbotron_LeftWing");
         if (targetJumbotron == null) targetJumbotron = GameObject.Find("Main_Scoreboard_Jumbotron");
+
+        if (targetJumbotron != null)
+        {
+            Transform existing = targetJumbotron.transform.Find("VR_Control_Canvas");
+            if (existing != null) DestroyImmediate(existing.gameObject);
+        }
+        else
+        {
+            GameObject stray = GameObject.Find("VR_Control_Canvas");
+            if (stray != null) DestroyImmediate(stray);
+        }
 
         GameObject canvasObj = new GameObject("VR_Control_Canvas");
         int uiLayer = LayerMask.NameToLayer("UI");
@@ -176,8 +233,12 @@ public class VRScoreboardUI : MonoBehaviour
         bgRt.offsetMax = Vector2.zero;
 
         // Large, high-contrast header & live status readable from 65-75m away at the batting crease
-        CreateText(canvasObj.transform, "Title", new Vector2(-110f, 218f), new Vector2(820f, 58f), 46, FontStyle.Bold, new Color(0.35f, 0.92f, 1f), "VR CRICKET CONTROLS");
-        CreateVRButton(canvasObj.transform, "EyeLabBtn", new Vector2(416f, 216f), new Vector2(196f, 54f), new Color(0.18f, 0.48f, 0.68f), "EYE LAB [E]", () =>
+        _commentaryBtnText = CreateVRButton(canvasObj.transform, "CommentaryBtn", new Vector2(-395f, 216f), new Vector2(240f, 54f), new Color(0.55f, 0.28f, 0.16f), "COMMENTARY: HINGLISH", () =>
+        {
+            if (CommentaryManager.Instance != null) CommentaryManager.Instance.CycleLanguage();
+        }, 18);
+        CreateText(canvasObj.transform, "Title", new Vector2(15f, 218f), new Vector2(560f, 58f), 44, FontStyle.Bold, new Color(0.35f, 0.92f, 1f), "VR CRICKET CONTROLS");
+        CreateVRButton(canvasObj.transform, "EyeLabBtn", new Vector2(416f, 216f), new Vector2(196f, 54f), new Color(0.18f, 0.48f, 0.68f), "EYE LAB [Y]", () =>
         {
             if (EyeTrackingLabUI.Instance != null) EyeTrackingLabUI.Instance.TogglePanel();
         }, 22);
@@ -244,7 +305,7 @@ public class VRScoreboardUI : MonoBehaviour
             if (CricketGameManager.Instance != null) CricketGameManager.Instance.ResetMatch();
         }, 23);
 
-        CreateText(canvasObj.transform, "SimHint", new Vector2(0f, -210f), new Vector2(1040f, 44f), 25, FontStyle.Italic, new Color(0.82f, 0.88f, 0.95f), "VR: Laser & Trigger  |  Keys: [S] Fast/Spin • [G] Bat • [Space] Bowl • [E] Eye Lab • [F5] Cal • [F6] 74-Pt");
+        CreateText(canvasObj.transform, "SimHint", new Vector2(0f, -210f), new Vector2(1040f, 44f), 25, FontStyle.Italic, new Color(0.82f, 0.88f, 0.95f), "VR: Laser & Trigger  |  Keys: [S] Fast/Spin • [G] Bat • [Space] Bowl • [Y] Eye Lab • [F5] Cal • [F6] 74-Pt");
 
         SetLayerRecursively(canvasObj, uiLayer);
     }
@@ -303,6 +364,9 @@ public class VRScoreboardUI : MonoBehaviour
 
     private void BuildVRSpeedMeterStand()
     {
+        GameObject existingStand = GameObject.Find("VR_Speed_Meter_Stand");
+        if (existingStand != null) DestroyImmediate(existingStand);
+
         GameObject standObj = new GameObject("VR_Speed_Meter_Stand");
         standObj.transform.position = new Vector3(1.40f, 1.05f, 2.15f);
         standObj.transform.rotation = Quaternion.Euler(12f, 35f, 0f);
@@ -312,7 +376,12 @@ public class VRScoreboardUI : MonoBehaviour
         pole.transform.SetParent(standObj.transform, false);
         pole.transform.localPosition = new Vector3(0f, -0.55f, 0.05f);
         pole.transform.localScale = new Vector3(0.04f, 0.50f, 0.04f);
-        Destroy(pole.GetComponent<Collider>());
+        Collider poleCol = pole.GetComponent<Collider>();
+        if (poleCol != null)
+        {
+            if (Application.isPlaying) Destroy(poleCol);
+            else DestroyImmediate(poleCol);
+        }
 
         GameObject canvasObj = new GameObject("VR_SpeedMeter_Canvas");
         canvasObj.transform.SetParent(standObj.transform, false);
@@ -322,7 +391,7 @@ public class VRScoreboardUI : MonoBehaviour
         canvasObj.AddComponent<TrackedDeviceGraphicRaycaster>();
 
         RectTransform rt = canvas.GetComponent<RectTransform>();
-        rt.sizeDelta = new Vector2(560f, 480f);
+        rt.sizeDelta = new Vector2(560f, 560f);
         rt.localScale = new Vector3(0.0014f, 0.0014f, 0.0014f);
 
         GameObject bgObj = new GameObject("PanelBG");
@@ -335,9 +404,9 @@ public class VRScoreboardUI : MonoBehaviour
         bgRt.offsetMin = Vector2.zero;
         bgRt.offsetMax = Vector2.zero;
 
-        CreateText(canvasObj.transform, "Header", new Vector2(0f, 198f), new Vector2(520f, 48f), 26, FontStyle.Bold, new Color(1f, 0.82f, 0.2f), "BOWLING SPEED METER");
-        _speedMeterValueText = CreateText(canvasObj.transform, "SpeedReadout", new Vector2(0f, 134f), new Vector2(520f, 70f), 54, FontStyle.Bold, Color.white, "140 KM/H");
-        _speedMeterTierText = CreateText(canvasObj.transform, "SpeedTier", new Vector2(0f, 84f), new Vector2(520f, 34f), 20, FontStyle.Bold, new Color(0.4f, 0.92f, 1f), "FAST BOWLING");
+        CreateText(canvasObj.transform, "Header", new Vector2(0f, 236f), new Vector2(520f, 48f), 26, FontStyle.Bold, new Color(1f, 0.82f, 0.2f), "BOWLING SPEED METER");
+        _speedMeterValueText = CreateText(canvasObj.transform, "SpeedReadout", new Vector2(0f, 174f), new Vector2(520f, 70f), 54, FontStyle.Bold, Color.white, "140 KM/H");
+        _speedMeterTierText = CreateText(canvasObj.transform, "SpeedTier", new Vector2(0f, 124f), new Vector2(520f, 34f), 20, FontStyle.Bold, new Color(0.4f, 0.92f, 1f), "FAST BOWLING");
 
         // Speedometer gauge bar
         GameObject barBgObj = new GameObject("SpeedBarBG");
@@ -345,7 +414,7 @@ public class VRScoreboardUI : MonoBehaviour
         Image barBg = barBgObj.AddComponent<Image>();
         barBg.color = new Color(0.14f, 0.18f, 0.26f, 1f);
         RectTransform barBgRt = barBgObj.GetComponent<RectTransform>();
-        barBgRt.anchoredPosition = new Vector2(0f, 50f);
+        barBgRt.anchoredPosition = new Vector2(0f, 90f);
         barBgRt.sizeDelta = new Vector2(460f, 18f);
 
         GameObject barFillObj = new GameObject("SpeedBarFill");
@@ -368,7 +437,7 @@ public class VRScoreboardUI : MonoBehaviour
             int row = i / 4;
             int col = i % 4;
             float x = -174f + col * 116f;
-            float y = -28f - row * 94f;
+            float y = 12f - row * 92f;
 
             Text btnLabel = CreateVRButton(canvasObj.transform, $"SpeedBtn_{speedValue}", new Vector2(x, y), new Vector2(104f, 76f),
                 new Color(0.16f, 0.22f, 0.34f), $"{speedValue}\nkm/h", () =>
@@ -383,7 +452,21 @@ public class VRScoreboardUI : MonoBehaviour
             _speedButtonImages[i] = btnLabel.transform.parent.GetComponent<Image>();
         }
 
-        CreateText(canvasObj.transform, "Hint", new Vector2(0f, -198f), new Vector2(520f, 40f), 17, FontStyle.Italic, new Color(0.8f, 0.85f, 0.9f), "VR: Point & Click Speed | PC Keys: [ or ] to Change Speed");
+        // Telemetry Export CSV & Exit Buttons right alongside Speed Controls
+        CreateVRButton(canvasObj.transform, "ExportCsvBtn", new Vector2(-120f, -172f), new Vector2(226f, 64f),
+            new Color(0.14f, 0.52f, 0.62f), "EXPORT CSV", () =>
+            {
+                if (MatchTelemetryLogger.Instance != null) MatchTelemetryLogger.Instance.ExportCsvAndNotify();
+            }, 22);
+
+        CreateVRButton(canvasObj.transform, "ExitAppBtn", new Vector2(120f, -172f), new Vector2(226f, 64f),
+            new Color(0.66f, 0.16f, 0.18f), "EXIT", () =>
+            {
+                if (MatchTelemetryLogger.Instance != null) MatchTelemetryLogger.Instance.SaveAndExitApplication();
+                else Application.Quit();
+            }, 24);
+
+        CreateText(canvasObj.transform, "Hint", new Vector2(0f, -238f), new Vector2(520f, 40f), 17, FontStyle.Italic, new Color(0.8f, 0.85f, 0.9f), "VR: Point & Click Speed / Export / Exit | PC: [ or ] Speed");
 
         AdjustVRMenuDisplay adjust = standObj.AddComponent<AdjustVRMenuDisplay>();
         adjust.uiCanvasTransform = canvasObj.transform;

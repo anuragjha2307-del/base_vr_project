@@ -245,6 +245,14 @@ public class VRBatsmanAvatarController : MonoBehaviour
 
     private IEnumerator PitchEntranceSequenceRoutine()
     {
+        // If PavilionWalkOutSequence is active, let it own the Dressing Room spawn, walk-out & bat rack!
+        if (PavilionWalkOutSequence.Instance != null && PavilionWalkOutSequence.Instance.IsWalkOutActive)
+        {
+            yield return new WaitForSeconds(0.25f);
+            CalibratePlayerHeight();
+            yield break;
+        }
+
         if (playCrowdCheerOnEntrance && _entranceAudio != null)
         {
             _entranceAudio.PlayOneShot(CreateEntranceCrowdCheerClip(), 0.55f);

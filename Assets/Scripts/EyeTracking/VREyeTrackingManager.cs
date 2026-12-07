@@ -18,6 +18,7 @@ public class VREyeTrackingManager : MonoBehaviour
     public enum TrackingSource
     {
         HeadGazeFallback,
+        SimulatedEyeGaze,
         OpenXREyeGazePose,
         XREyesDataBinocular
     }
@@ -67,6 +68,25 @@ public class VREyeTrackingManager : MonoBehaviour
     [Tooltip("Applies session calibration rotation offset from 5-point calibration.")]
     public bool applyCalibrationOffset = true;
     public Quaternion calibrationOffset = Quaternion.identity;
+
+    [Header("Quest 3S Head-Gaze Optimization")]
+    [Tooltip("Smooths HeadGazeFallback micro-jitter for crisp UI dwell & smooth pursuit on Quest 3S.")]
+    [Range(4f, 35f)]
+    public float headGazeSmoothingSpeed = 18f;
+    [Tooltip("Enables subtle 5-8 deg Gaze Cone aim-assist for cricket ball tracking when using HeadGazeFallback.")]
+    public bool enableHeadGazeBallConeAssist = true;
+    [Range(5.0f, 8.0f)]
+    public float headGazeBallConeRadiusDeg = 6.5f;
+
+    [Header("PC Testing: Simulated Eye Gaze ([F8])")]
+    [Tooltip("Simulates realistic eye movements via Mouse / Arrow Keys (+ ocular micro-jitter) for PC dashboard & calibration testing.")]
+    public bool enableSimulatedEyeGaze = false;
+    [Tooltip("Maximum simulated eye deflection from head forward (degrees).")]
+    public float simulatedEyeMaxAngleDeg = 18f;
+    [Tooltip("Realistic microsaccadic eye jitter (degrees) for authentic Holmqvist SD/RMS metrics.")]
+    public float simulatedMicroJitterDeg = 0.22f;
+    [Tooltip("When running 5-Pt Calibration or Validation in Simulated mode, smoothly saccades toward the active target with realistic human error.")]
+    public bool simulatedAutoFixateValidationTargets = true;
 
     [Header("Foveated Rendering (OpenXR / URP)")]
     public bool enableFoveatedRendering = false;
@@ -118,6 +138,13 @@ public class VREyeTrackingManager : MonoBehaviour
     private float _gazeDwellTimer;
     private GameObject _gazeReticleObj;
     private Renderer _gazeReticleRenderer;
+
+    // Head-Gaze smoothing & Simulated Eye Gaze state
+    private Vector3 _smoothedHeadGazeDir = Vector3.zero;
+    private Vector2 _simEyeAnglesDeg = Vector2.zero; // (azimuth, elevation)
+    private Vector3? _simActiveValidationTargetLocalDir;
+    private float _simTargetBiasAz;
+    private float _simTargetBiasEl;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStatics()
@@ -358,23 +385,64 @@ public class VREyeTrackingManager : MonoBehaviour
             }
         }
 
-        // 3. Automatic Head-Gaze Fallback (Quest 3S / Desktop Simulator)
-        if (!gotHardwareEyeData)
+        // 3. PC Testing: Simulated Eye Gaze (Mouse / Arrow Keys + realistic ocular micro-jitter)
+        if (!gotHardwareEyeData && enableSimulatedEyeGaze)
+        {
+            sample.source = TrackingSource.SimulatedEyeGaze;
+            float halfIpd = (_vrCamera.stereoSeparation > 0.04f ? _vrCamera.stereoSeparation : 0.063f) * 0.5f;
+
+            Vector3 localEyeDir = ComputeSimulatedEyeLocalDirection();
+            Vector3 worldEyeDir = camT.TransformDirection(localEyeDir).normalized;
+
+            sample.combinedOrigin = camT.position;
+            sample.combinedDirection = worldEyeDir;
+            sample.combinedValid = true;
+
+            // Realistic vergence convergence toward 6m fixation point
+            Vector3 fixPt = camT.position + worldEyeDir * 6.0f;
+            sample.leftOrigin = camT.position - camT.right * halfIpd;
+            sample.rightOrigin = camT.position + camT.right * halfIpd;
+            sample.leftDirection = (fixPt - sample.leftOrigin).normalized;
+            sample.rightDirection = (fixPt - sample.rightOrigin).normalized;
+            sample.leftValid = true;
+            sample.rightValid = true;
+            sample.fixationPointWorld = fixPt;
+
+            // Realistic binocular IPD with tiny measurement variance (+/- 0.25mm)
+            float simIpdMm = (halfIpd * 2000f) + (Mathf.PerlinNoise(Time.unscaledTime * 1.3f, 7.1f) - 0.5f) * 0.5f;
+            sample.estimatedIpdMm = simIpdMm;
+            RecordIpdSample(simIpdMm);
+        }
+        // 4. Optimized Head-Gaze Fallback (Recommended primary input for Meta Quest 3S)
+        else if (!gotHardwareEyeData)
         {
             sample.source = TrackingSource.HeadGazeFallback;
             float halfIpd = (_vrCamera.stereoSeparation > 0.04f ? _vrCamera.stereoSeparation : 0.063f) * 0.5f;
 
+            Vector3 rawHeadDir = camT.forward;
+            if (_smoothedHeadGazeDir.sqrMagnitude < 0.5f)
+            {
+                _smoothedHeadGazeDir = rawHeadDir;
+            }
+            else
+            {
+                // Velocity-adaptive smoothing: steady during fixations, snappy during fast head turns
+                float angleDelta = Vector3.Angle(_smoothedHeadGazeDir, rawHeadDir);
+                float adaptSpeed = headGazeSmoothingSpeed * (angleDelta > 8f ? 1.8f : 1.0f);
+                _smoothedHeadGazeDir = Vector3.Slerp(_smoothedHeadGazeDir, rawHeadDir, 1f - Mathf.Exp(-adaptSpeed * Time.unscaledDeltaTime)).normalized;
+            }
+
             sample.combinedOrigin = camT.position;
-            sample.combinedDirection = camT.forward;
+            sample.combinedDirection = _smoothedHeadGazeDir;
             sample.combinedValid = true;
 
             sample.leftOrigin = camT.position - camT.right * halfIpd;
             sample.rightOrigin = camT.position + camT.right * halfIpd;
-            sample.leftDirection = camT.forward;
-            sample.rightDirection = camT.forward;
+            sample.leftDirection = _smoothedHeadGazeDir;
+            sample.rightDirection = _smoothedHeadGazeDir;
             sample.leftValid = true;
             sample.rightValid = true;
-            sample.fixationPointWorld = camT.position + camT.forward * 6.0f;
+            sample.fixationPointWorld = camT.position + _smoothedHeadGazeDir * 6.0f;
             sample.estimatedIpdMm = halfIpd * 2000f;
             RecordIpdSample(sample.estimatedIpdMm);
         }
@@ -457,6 +525,82 @@ public class VREyeTrackingManager : MonoBehaviour
         enableGazeUISelection = !enableGazeUISelection;
         _currentGazeButton = null;
         _gazeDwellTimer = 0f;
+    }
+
+    public void ToggleSimulatedEyeGaze()
+    {
+        enableSimulatedEyeGaze = !enableSimulatedEyeGaze;
+        _simEyeAnglesDeg = Vector2.zero;
+    }
+
+    public void ToggleHeadGazeBallConeAssist()
+    {
+        enableHeadGazeBallConeAssist = !enableHeadGazeBallConeAssist;
+    }
+
+    public void SetSimulatedValidationTarget(Vector3? headLocalTargetDir)
+    {
+        _simActiveValidationTargetLocalDir = headLocalTargetDir;
+        if (headLocalTargetDir.HasValue)
+        {
+            // Realistic eccentricity-scaled systematic bias (Schuetz & Fiehler 2022: ~0.4 deg central, ~1.2 deg peripheral)
+            float eccDeg = Vector3.Angle(Vector3.forward, headLocalTargetDir.Value);
+            float biasScale = Mathf.Lerp(0.35f, 1.35f, Mathf.Clamp01(eccDeg / 15f));
+            if (visionCorrection == VisionCorrectionType.Glasses) biasScale *= 1.35f;
+            else if (visionCorrection == VisionCorrectionType.ContactLenses) biasScale *= 1.1f;
+
+            float randAngle = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
+            float mag = UnityEngine.Random.Range(0.25f, 1.0f) * biasScale;
+            _simTargetBiasAz = Mathf.Cos(randAngle) * mag;
+            _simTargetBiasEl = Mathf.Sin(randAngle) * mag;
+        }
+    }
+
+    private Vector3 ComputeSimulatedEyeLocalDirection()
+    {
+        float dt = Time.unscaledDeltaTime;
+
+        if (simulatedAutoFixateValidationTargets && _simActiveValidationTargetLocalDir.HasValue)
+        {
+            Vector3 tDir = _simActiveValidationTargetLocalDir.Value.normalized;
+            float targetAz = Mathf.Atan2(tDir.x, tDir.z) * Mathf.Rad2Deg + _simTargetBiasAz;
+            float targetEl = Mathf.Asin(Mathf.Clamp(tDir.y, -1f, 1f)) * Mathf.Rad2Deg + _simTargetBiasEl;
+            _simEyeAnglesDeg = Vector2.Lerp(_simEyeAnglesDeg, new Vector2(targetAz, targetEl), 1f - Mathf.Exp(-14f * dt));
+        }
+        else
+        {
+            bool keyboardMoved = false;
+#if ENABLE_INPUT_SYSTEM
+            if (Keyboard.current != null)
+            {
+                float speed = 38f * dt;
+                if (Keyboard.current.leftArrowKey.isPressed) { _simEyeAnglesDeg.x -= speed; keyboardMoved = true; }
+                if (Keyboard.current.rightArrowKey.isPressed) { _simEyeAnglesDeg.x += speed; keyboardMoved = true; }
+                if (Keyboard.current.upArrowKey.isPressed) { _simEyeAnglesDeg.y += speed; keyboardMoved = true; }
+                if (Keyboard.current.downArrowKey.isPressed) { _simEyeAnglesDeg.y -= speed; keyboardMoved = true; }
+            }
+
+            if (!keyboardMoved && Mouse.current != null && Screen.width > 10 && Screen.height > 10)
+            {
+                Vector2 mousePos = Mouse.current.position.ReadValue();
+                float nx = Mathf.Clamp((mousePos.x / Screen.width) * 2f - 1f, -1f, 1f);
+                float ny = Mathf.Clamp((mousePos.y / Screen.height) * 2f - 1f, -1f, 1f);
+                Vector2 desired = new Vector2(nx * simulatedEyeMaxAngleDeg, ny * (simulatedEyeMaxAngleDeg * 0.75f));
+                _simEyeAnglesDeg = Vector2.Lerp(_simEyeAnglesDeg, desired, 1f - Mathf.Exp(-18f * dt));
+            }
+#endif
+        }
+
+        _simEyeAnglesDeg.x = Mathf.Clamp(_simEyeAnglesDeg.x, -simulatedEyeMaxAngleDeg, simulatedEyeMaxAngleDeg);
+        _simEyeAnglesDeg.y = Mathf.Clamp(_simEyeAnglesDeg.y, -simulatedEyeMaxAngleDeg, simulatedEyeMaxAngleDeg);
+
+        // Add subtle microsaccadic ocular jitter so Holmqvist SD & RMS reflect realistic live eye tracking
+        float t = Time.unscaledTime;
+        float jitterAz = ((Mathf.PerlinNoise(t * 27.3f, 1.7f) - 0.5f) * 2f) * simulatedMicroJitterDeg;
+        float jitterEl = ((Mathf.PerlinNoise(3.9f, t * 29.1f) - 0.5f) * 2f) * simulatedMicroJitterDeg;
+
+        Quaternion rot = Quaternion.Euler(-(_simEyeAnglesDeg.y + jitterEl), _simEyeAnglesDeg.x + jitterAz, 0f);
+        return (rot * Vector3.forward).normalized;
     }
 
     private void UpdateGazeUISelection(EyeGazeSample sample)

@@ -54,6 +54,53 @@ public static class VRCricketSceneSetup
         Debug.Log("<color=green>[VR Cricket] Full VR Setup Completed!</color> Click Play (▶) with a VR Headset or Mouse+Keyboard Simulator.");
     }
 
+    [MenuItem("VR Cricket/Bake Latest Stadium & UI Into Scene (Edit Mode)", false, 4)]
+    public static void BakeLatestStadiumAndUIIntoScene()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode)
+        {
+            Debug.LogWarning("[VR Cricket] Stop Play Mode first before baking Stadium & UI into the scene.");
+            return;
+        }
+
+        // 1. Rebuild latest Wankhede Day/Night Stadium + 3-Story Pavilion Dressing Room in Edit Mode
+        StadiumBuilder builder = Object.FindAnyObjectByType<StadiumBuilder>();
+        if (builder == null)
+        {
+            CricketSceneBootstrapper bootstrapper = Object.FindAnyObjectByType<CricketSceneBootstrapper>();
+            if (bootstrapper != null)
+            {
+                builder = bootstrapper.gameObject.AddComponent<StadiumBuilder>();
+            }
+            else
+            {
+                GameObject temp = new GameObject("StadiumBuilder_Host");
+                builder = temp.AddComponent<StadiumBuilder>();
+            }
+        }
+        builder.BuildInternationalStadium();
+
+        // 2. Bake Jumbotron Live Scoreboard & VR Control Panel Canvases in Edit Mode
+        VRScoreboardUI ui = Object.FindAnyObjectByType<VRScoreboardUI>();
+        bool createdTempUi = false;
+        if (ui == null)
+        {
+            CricketGameManager gm = Object.FindAnyObjectByType<CricketGameManager>();
+            GameObject host = gm != null ? gm.gameObject : new GameObject("VRScoreboardUI_Host");
+            ui = host.AddComponent<VRScoreboardUI>();
+            createdTempUi = gm == null;
+        }
+        ui.BuildAllEditModePreviewCanvases();
+        if (createdTempUi && ui != null)
+        {
+            Object.DestroyImmediate(ui);
+        }
+
+        EditorSceneManager.MarkSceneDirty(SceneManager.GetActiveScene());
+        EditorSceneManager.SaveOpenScenes();
+        Debug.Log("<color=green>[VR Cricket]</color> Latest Stadium, 3-Story Pavilion Dressing Room & Jumbotron UI baked and saved into Scene!");
+    }
+
     [MenuItem("VR Cricket/Configure Physics & Layers Only", false, 2)]
     public static void ConfigurePhysicsCollisionMatrix()
     {
@@ -180,9 +227,10 @@ public static class VRCricketSceneSetup
         bp.ballRadius = 0.036f;
 
         TrailRenderer trail = ballObj.AddComponent<TrailRenderer>();
-        trail.time = 0.45f;
-        trail.startWidth = 0.04f;
-        trail.endWidth = 0.005f;
+        trail.time = 0.25f;
+        trail.startWidth = 0.02f;
+        trail.endWidth = 0.0f;
+        trail.enabled = false; // Disabled in live VR gameplay (no red trajectory line)
         bp.ballTrail = trail;
 
         Renderer rend = ballObj.GetComponent<Renderer>();

@@ -261,8 +261,9 @@ public class StadiumBuilder : MonoBehaviour
         // 8. Two-Tier Open-Air Bowl, Mid-Tier Sponsor Fascia & Sleek White Cantilevered Roof
         BuildTwoTierBowlAndRoof(stadiumRoot.transform, concreteMat, seatsMat, fasciaBannerMat, roofMat, roofTrimMat, steelMat);
 
-        // 9. Modern Multi-Story Dark-Glass Pavilion directly at the Bowler's End
+        // 9. Modern Multi-Story Dark-Glass Pavilion (Bowler's End) + Detailed 3-Story Cricket Pavilion (Square of the Wicket)
         BuildBowlerEndPavilion(stadiumRoot.transform, concreteMat, pavilionGlassMat, roofTrimMat);
+        BuildSquareOfWicketPavilion(stadiumRoot.transform, roofTrimMat, fasciaBannerMat);
 
         // 10. Corner Stadium Screens + Main Scoreboard Jumbotron (VRScoreboardUI target)
         BuildJumbotrons(stadiumRoot.transform, screenBaseMat, roofTrimMat);
@@ -555,6 +556,8 @@ public class StadiumBuilder : MonoBehaviour
 
             // Bowler's end pavilion opening occupies segments centered near 0 deg (i == 0, 1, 31)
             bool isPavilionBay = (i == 0 || i == 1 || i == standSegments - 1);
+            // Square of the Wicket (Left side, 270 deg -> i == 23, 24, 25): ~35m cutout for 3-Story Cricket Pavilion
+            bool isSquarePavilionBay = (i == 23 || i == 24 || i == 25);
             // Smooth curved white architectural facade section on one side (matching Wankhede reference)
             bool isWhiteFacadeBay = (i >= 7 && i <= 12);
 
@@ -562,9 +565,12 @@ public class StadiumBuilder : MonoBehaviour
             float cosA = Mathf.Cos(angleRad);
 
             // 1. Modular Lower Tier Concrete Bleacher + 3D Glossy Blue Bucket Seats + Staircase + Glass Guardrails
-            Vector3 lowerFrontPos = new Vector3(sinA * 61.5f, 0f, PitchCenterZ + cosA * 61.5f);
-            ModularBleacherBuilder.InstantiateSection(standsRoot.transform, $"LowerTier_Bleacher_{i}", lowerFrontPos, segmentRot, lowerBleacherAssets);
-            ModularCrowdBuilder.InstantiateCrowdSection(standsRoot.transform, $"LowerTier_Crowd_{i}", lowerFrontPos, segmentRot, (i % 2 == 0) ? lowerCrowdA : lowerCrowdB);
+            if (!isSquarePavilionBay)
+            {
+                Vector3 lowerFrontPos = new Vector3(sinA * 61.5f, 0f, PitchCenterZ + cosA * 61.5f);
+                ModularBleacherBuilder.InstantiateSection(standsRoot.transform, $"LowerTier_Bleacher_{i}", lowerFrontPos, segmentRot, lowerBleacherAssets);
+                ModularCrowdBuilder.InstantiateCrowdSection(standsRoot.transform, $"LowerTier_Crowd_{i}", lowerFrontPos, segmentRot, (i % 2 == 0) ? lowerCrowdA : lowerCrowdB);
+            }
 
             // 2. Continuous Curved Wankhede Exterior Bowl Wall (with horizontal recessed ventilation louvers & vertical pillars)
             Vector3 extWallPos = new Vector3(sinA * 89.8f, 10.6f, PitchCenterZ + cosA * 89.8f);
@@ -593,7 +599,7 @@ public class StadiumBuilder : MonoBehaviour
                 Destroy(buttress.GetComponent<Collider>());
             }
 
-            if (!isPavilionBay)
+            if (!isPavilionBay && !isSquarePavilionBay)
             {
                 // 3. Mid-Tier Sponsor Fascia Banner Ring
                 Vector3 fasciaPos = new Vector3(sinA * 75.2f, 11.4f, PitchCenterZ + cosA * 75.2f);
@@ -753,6 +759,441 @@ public class StadiumBuilder : MonoBehaviour
             mullion.GetComponent<Renderer>().sharedMaterial = frameMat;
             Destroy(mullion.GetComponent<Collider>());
         }
+    }
+
+    /// <summary>
+    /// Detailed 3-Story Cricket Pavilion & Players' Clubhouse positioned Square of the Wicket
+    /// (left side of the stadium bowl, -X axis perpendicular to the pitch), occupying a 35m bay:
+    /// - Ground Level: Walk-out tunnel with white picket/metal gate, Home & Away glass-roofed dugouts
+    ///   with cushioned seats, wooden bat & helmet racks, drinks coolers, and seated teammates
+    /// - 1st Floor: Dressing room interior (visible through tinted sliding glass: locker benches, spare kits,
+    ///   warm ceiling lights) + cantilevered viewing balcony with glass railings & digital match-clock LED strip
+    /// - 2nd Floor: Angled anti-glare Broadcast Commentary Box (desk monitors & TV cameras) + VIP Lounge,
+    ///   white columns, modern louvers, and sponsor fascia banner cleanly beneath the steel roof truss.
+    /// </summary>
+    private void BuildSquareOfWicketPavilion(Transform parent, Material frameMat, Material sponsorBannerMat)
+    {
+        GameObject pavRoot = new GameObject("SquareOfWicket_3Story_Pavilion");
+        pavRoot.transform.SetParent(parent, false);
+        pavRoot.transform.position = new Vector3(-69.5f, 0f, PitchCenterZ);
+        pavRoot.transform.rotation = Quaternion.Euler(0f, 90f, 0f); // Local +Z faces pitch (+X world)
+
+        Material whiteConcreteMat = CreateLitMaterial("Pavilion_WhiteConcrete", new Color(0.94f, 0.95f, 0.96f), 0.24f);
+        Material interiorWallMat = CreateLitMaterial("Pavilion_InteriorWall", new Color(0.24f, 0.26f, 0.30f), 0.15f);
+        Material tunnelDarkMat = CreateLitMaterial("Pavilion_TunnelInterior", new Color(0.08f, 0.10f, 0.13f), 0.15f);
+        Material tintedSlidingGlassMat = CreateTransparentGlassMaterial("Pavilion_TintedSlidingGlass", new Color(0.08f, 0.15f, 0.24f, 0.44f));
+        Material antiGlareGlassMat = CreateTransparentGlassMaterial("Pavilion_AntiGlareGlass", new Color(0.06f, 0.12f, 0.20f, 0.48f));
+        Material railingGlassMat = CreateTransparentGlassMaterial("Pavilion_BalconyRailingGlass", new Color(0.76f, 0.88f, 0.96f, 0.28f));
+        Material woodMat = CreateLitMaterial("Pavilion_Wood", new Color(0.55f, 0.36f, 0.18f), 0.30f);
+        Material willowMat = CreateLitMaterial("Pavilion_BatWillow", new Color(0.86f, 0.75f, 0.54f), 0.25f);
+        Material coolerMat = CreateLitMaterial("Pavilion_DrinksCooler", new Color(0.92f, 0.42f, 0.08f), 0.55f);
+        Material homeJerseyMat = CreateLitMaterial("Pavilion_HomeJersey", new Color(0.04f, 0.48f, 0.72f), 0.28f);
+        Material awayJerseyMat = CreateLitMaterial("Pavilion_AwayJersey", new Color(0.76f, 0.16f, 0.20f), 0.28f);
+        Material skinMat = CreateLitMaterial("Pavilion_TeammateSkin", new Color(0.68f, 0.48f, 0.35f), 0.22f);
+        Material trouserMat = CreateLitMaterial("Pavilion_TeammateTrouser", new Color(0.10f, 0.16f, 0.28f), 0.20f);
+        Material warmLightMat = CreateEmissiveStripMaterial("Pavilion_WarmInteriorLight", new Color(1.0f, 0.90f, 0.70f), 2.8f);
+        Material ledClockMat = CreateEmissiveStripMaterial("Pavilion_MatchClockLED", new Color(0.18f, 0.88f, 1.0f), 2.2f);
+        Material monitorGlowMat = CreateEmissiveStripMaterial("Pavilion_BroadcastMonitor", new Color(0.28f, 0.78f, 1.0f), 1.8f);
+
+        const float pavWidth = 34.5f;
+        const float pavDepth = 13.0f;
+
+        // 1. Structural Shell: Split Ground Floor into Left/Right Wings + Upper Core so Ground-Floor Dressing Room is 100% hollow & enclosed!
+        CreatePavilionBox(pavRoot.transform, "Pavilion_UpperCore", new Vector3(0f, 9.4f, -3.2f), new Vector3(pavWidth, 10.0f, pavDepth - 3.6f), whiteConcreteMat);
+        CreatePavilionBox(pavRoot.transform, "Pavilion_GroundWing_Left", new Vector3(-11.4f, 2.2f, -1.6f), new Vector3(11.7f, 4.4f, pavDepth - 0.4f), whiteConcreteMat);
+        CreatePavilionBox(pavRoot.transform, "Pavilion_GroundWing_Right", new Vector3(11.4f, 2.2f, -1.6f), new Vector3(11.7f, 4.4f, pavDepth - 0.4f), whiteConcreteMat);
+        // Side end-walls with modern architectural louvers
+        float[] sideWallX = { -pavWidth * 0.5f + 0.5f, pavWidth * 0.5f - 0.5f };
+        for (int sw = 0; sw < sideWallX.Length; sw++)
+        {
+            CreatePavilionBox(pavRoot.transform, $"Pavilion_SideWall_{sw}", new Vector3(sideWallX[sw], 7.2f, 1.6f), new Vector3(1.0f, 14.4f, 6.8f), whiteConcreteMat);
+            for (int lv = 0; lv < 8; lv++)
+            {
+                CreatePavilionBox(pavRoot.transform, $"Pavilion_Louver_{sw}_{lv}", new Vector3(sideWallX[sw] + (sw == 0 ? -0.58f : 0.58f), 5.2f + lv * 1.15f, 2.2f), new Vector3(0.22f, 0.18f, 5.4f), frameMat);
+            }
+        }
+
+        // =========================================================================
+        // GROUND LEVEL (Y: 0 -> 4.4m): Reference-Matched Players' Pavilion Dressing Room
+        // =========================================================================
+        Material creamWallMat = CreateLitMaterial("Pavilion_CreamBeigeWall", new Color(0.92f, 0.87f, 0.77f), 0.16f);
+        Material concreteFloorMat = CreateLitMaterial("Pavilion_PolishedConcreteFloor", new Color(0.45f, 0.44f, 0.42f), 0.65f);
+        Material blueCarpetMat = PavilionPropBuilder.CreateRoyalBlueCarpetMaterial();
+        Material walnutWoodMat = PavilionPropBuilder.CreateWalnutWoodMaterial();
+        Material leatherBenchMat = PavilionPropBuilder.CreateTuftedLeatherMaterial();
+        Material darkHelmetMat = CreateLitMaterial("Pavilion_DarkBlueHelmet", new Color(0.06f, 0.12f, 0.28f), 0.55f);
+        Material padWhiteMat = CreateLitMaterial("Pavilion_BattingPadWhite", new Color(0.94f, 0.94f, 0.92f), 0.28f);
+        Material clearDoorGlassMat = CreateTransparentGlassMaterial("Pavilion_ClearDoorGlass", new Color(0.86f, 0.93f, 0.98f, 0.18f));
+        Material gripGreenMat = CreateLitMaterial("Pavilion_GripGreen", new Color(0.18f, 0.68f, 0.22f), 0.25f);
+        Material gripYellowMat = CreateLitMaterial("Pavilion_GripYellow", new Color(0.92f, 0.78f, 0.14f), 0.25f);
+        Material warmSpotColorMat = CreateEmissiveStripMaterial("Pavilion_WarmSpotlightDisc", new Color(1.0f, 0.894f, 0.710f), 2.8f); // #FFE4B5
+        Material coveLightMat = CreateEmissiveStripMaterial("Pavilion_CoveLight", new Color(1.0f, 0.894f, 0.710f), 2.4f);
+
+        // 1. Polished Concrete Floor + Royal-Blue Central Carpet Runner
+        CreatePavilionBox(pavRoot.transform, "PavilionRoom_Floor", new Vector3(0f, -0.04f, 0.0f), new Vector3(11.4f, 0.10f, 10.2f), concreteFloorMat);
+        CreatePavilionBox(pavRoot.transform, "PavilionRoom_BlueCarpetRunner", new Vector3(0f, 0.015f, 0.6f), new Vector3(3.4f, 0.02f, 8.6f), blueCarpetMat);
+
+        // 2. Warm Cream/Beige Enclosed Walls + Front Wall Framing Wide 4.6m x 3.55m Doorway
+        CreatePavilionBox(pavRoot.transform, "PavilionRoom_BackWall", new Vector3(0f, 2.15f, -4.95f), new Vector3(11.4f, 4.3f, 0.25f), creamWallMat);
+        CreatePavilionBox(pavRoot.transform, "PavilionRoom_LeftWall", new Vector3(-5.6f, 2.15f, 0.0f), new Vector3(0.25f, 4.3f, 10.2f), creamWallMat);
+        CreatePavilionBox(pavRoot.transform, "PavilionRoom_RightWall", new Vector3(5.6f, 2.15f, 0.0f), new Vector3(0.25f, 4.3f, 10.2f), creamWallMat);
+        CreatePavilionBox(pavRoot.transform, "PavilionRoom_FrontLeft", new Vector3(-3.95f, 2.15f, 4.85f), new Vector3(3.3f, 4.3f, 0.28f), creamWallMat);
+        CreatePavilionBox(pavRoot.transform, "PavilionRoom_FrontRight", new Vector3(3.95f, 2.15f, 4.85f), new Vector3(3.3f, 4.3f, 0.28f), creamWallMat);
+        CreatePavilionBox(pavRoot.transform, "PavilionRoom_FrontHeader", new Vector3(0f, 3.92f, 4.85f), new Vector3(4.8f, 0.76f, 0.32f), creamWallMat);
+
+        // 3. Recessed Coffered White Ceiling + Warm Cove Strip Lighting + Recessed LED Spotlights
+        CreatePavilionBox(pavRoot.transform, "PavilionRoom_CofferedCeiling", new Vector3(0f, 4.26f, 0.0f), new Vector3(11.4f, 0.18f, 10.2f), whiteConcreteMat);
+        // Perimeter soffit & warm glowing cove strips
+        CreatePavilionBox(pavRoot.transform, "Ceiling_SoffitLeft", new Vector3(-4.4f, 4.02f, 0.0f), new Vector3(2.4f, 0.30f, 10.0f), creamWallMat);
+        CreatePavilionBox(pavRoot.transform, "Ceiling_SoffitRight", new Vector3(4.4f, 4.02f, 0.0f), new Vector3(2.4f, 0.30f, 10.0f), creamWallMat);
+        CreatePavilionBox(pavRoot.transform, "Ceiling_SoffitFront", new Vector3(0f, 4.02f, 4.0f), new Vector3(6.6f, 0.30f, 1.8f), creamWallMat);
+        CreatePavilionBox(pavRoot.transform, "Ceiling_SoffitBack", new Vector3(0f, 4.02f, -4.0f), new Vector3(6.6f, 0.30f, 1.8f), creamWallMat);
+        // Coffer grid beams
+        CreatePavilionBox(pavRoot.transform, "CofferBeam_X1", new Vector3(-1.1f, 4.10f, 0.0f), new Vector3(0.28f, 0.16f, 6.4f), whiteConcreteMat);
+        CreatePavilionBox(pavRoot.transform, "CofferBeam_X2", new Vector3(1.1f, 4.10f, 0.0f), new Vector3(0.28f, 0.16f, 6.4f), whiteConcreteMat);
+        CreatePavilionBox(pavRoot.transform, "CofferBeam_Z1", new Vector3(0f, 4.10f, -1.1f), new Vector3(6.4f, 0.16f, 0.28f), whiteConcreteMat);
+        CreatePavilionBox(pavRoot.transform, "CofferBeam_Z2", new Vector3(0f, 4.10f, 1.1f), new Vector3(6.4f, 0.16f, 0.28f), whiteConcreteMat);
+        // Warm cove strips along inner recess
+        CreatePavilionBox(pavRoot.transform, "CoveStrip_L", new Vector3(-3.16f, 4.14f, 0.0f), new Vector3(0.08f, 0.06f, 6.2f), coveLightMat);
+        CreatePavilionBox(pavRoot.transform, "CoveStrip_R", new Vector3(3.16f, 4.14f, 0.0f), new Vector3(0.08f, 0.06f, 6.2f), coveLightMat);
+        CreatePavilionBox(pavRoot.transform, "CoveStrip_F", new Vector3(0f, 4.14f, 3.06f), new Vector3(6.2f, 0.06f, 0.08f), coveLightMat);
+        CreatePavilionBox(pavRoot.transform, "CoveStrip_B", new Vector3(0f, 4.14f, -3.06f), new Vector3(6.2f, 0.06f, 0.08f), coveLightMat);
+        // Recessed warm LED spotlight discs (#FFE4B5) + 2 soft warm interior PointLights (shadowless for 90 FPS VR)
+        float[] spotZ = { -2.8f, 0.0f, 2.8f };
+        for (int sp = 0; sp < spotZ.Length; sp++)
+        {
+            CreatePavilionBox(pavRoot.transform, $"SpotLED_L_{sp}", new Vector3(-3.8f, 3.86f, spotZ[sp]), new Vector3(0.22f, 0.04f, 0.22f), warmSpotColorMat);
+            CreatePavilionBox(pavRoot.transform, $"SpotLED_R_{sp}", new Vector3(3.8f, 3.86f, spotZ[sp]), new Vector3(0.22f, 0.04f, 0.22f), warmSpotColorMat);
+        }
+        for (int pl = 0; pl < 2; pl++)
+        {
+            GameObject lightObj = new GameObject($"DressingRoom_WarmPointLight_{pl}");
+            lightObj.transform.SetParent(pavRoot.transform, false);
+            lightObj.transform.localPosition = new Vector3(0f, 3.45f, pl == 0 ? -1.8f : 2.0f);
+            Light pt = lightObj.AddComponent<Light>();
+            pt.type = LightType.Point;
+            pt.color = new Color(1.0f, 0.894f, 0.710f); // #FFE4B5
+            pt.intensity = 2.0f;
+            pt.range = 12f;
+            pt.shadows = LightShadows.None;
+        }
+
+        // 4. Left & Right Dark Walnut-Wood Open Locker Cubbies (Detailed 3D Jerseys, Helmets with Grilles, Ribbed Pads & Bats!)
+        string[] leftNumbers = { "1", "8", "18", "45" };
+        string[] rightNumbers = { "18", "45", "8", "1" };
+        float[] wallSigns = { -1f, 1f };
+        for (int w = 0; w < wallSigns.Length; w++)
+        {
+            float ws = wallSigns[w]; // -1 = Left wall, +1 = Right wall
+            float backX = ws * 5.42f;
+            float centerX = ws * 4.96f;
+            float faceX = ws * 4.52f;
+            Quaternion inwardRot = Quaternion.Euler(0f, ws < 0f ? 90f : -90f, 0f);
+
+            // Back panel, top cap & base plinth
+            CreatePavilionBox(pavRoot.transform, $"LockerBack_{w}", new Vector3(backX, 1.65f, -0.35f), new Vector3(0.08f, 3.30f, 7.6f), walnutWoodMat);
+            CreatePavilionBox(pavRoot.transform, $"LockerTop_{w}", new Vector3(centerX, 3.26f, -0.35f), new Vector3(0.95f, 0.10f, 7.6f), walnutWoodMat);
+            CreatePavilionBox(pavRoot.transform, $"LockerBase_{w}", new Vector3(centerX, 0.08f, -0.35f), new Vector3(0.95f, 0.16f, 7.6f), walnutWoodMat);
+
+            for (int c = 0; c < 4; c++)
+            {
+                float cz = -3.20f + c * 1.90f;
+                // Vertical walnut cubby dividers
+                CreatePavilionBox(pavRoot.transform, $"LockerDiv_{w}_{c}", new Vector3(centerX, 1.65f, cz - 0.95f), new Vector3(0.92f, 3.20f, 0.08f), walnutWoodMat);
+                if (c == 3) CreatePavilionBox(pavRoot.transform, $"LockerDivEnd_{w}", new Vector3(centerX, 1.65f, cz + 0.95f), new Vector3(0.92f, 3.20f, 0.08f), walnutWoodMat);
+
+                // Upper helmet shelf (Y = 2.55m) & lower bench shelf (Y = 1.15m)
+                CreatePavilionBox(pavRoot.transform, $"LockerTopShelf_{w}_{c}", new Vector3(centerX, 2.55f, cz), new Vector3(0.88f, 0.06f, 1.82f), walnutWoodMat);
+                CreatePavilionBox(pavRoot.transform, $"LockerMidShelf_{w}_{c}", new Vector3(centerX, 1.15f, cz), new Vector3(0.88f, 0.06f, 1.82f), walnutWoodMat);
+
+                // Top Shelf: Detailed Navy-Blue Cricket Helmet (Peak + Wire Grille + Chin Cup) + Folded White Towels
+                PavilionPropBuilder.BuildCricketHelmet(pavRoot.transform, $"LockerHelmet3D_{w}_{c}",
+                    new Vector3(centerX, 2.71f, cz - 0.35f), inwardRot, darkHelmetMat, frameMat);
+                CreatePavilionBox(pavRoot.transform, $"LockerTowel_{w}_{c}", new Vector3(centerX, 2.66f, cz + 0.35f), new Vector3(0.38f, 0.14f, 0.42f), padWhiteMat);
+
+                // Middle Section: Contoured 3D Hanging Cricket Jersey on Coat Hanger with Player Number (1, 8, 18, 45)
+                string num = (w == 0) ? leftNumbers[c] : rightNumbers[c];
+                PavilionPropBuilder.BuildHangingJersey(pavRoot.transform, $"LockerJersey3D_{w}_{c}",
+                    new Vector3(centerX + ws * 0.12f, 1.94f, cz), inwardRot, num, walnutWoodMat);
+                CreatePavilionBox(pavRoot.transform, $"LockerFoldedKit_{w}_{c}", new Vector3(centerX, 1.24f, cz + 0.25f), new Vector3(0.42f, 0.14f, 0.48f), homeJerseyMat);
+
+                // Lower Compartment: Sculpted Ribbed 3D Batting Leg Pads + Leaning Contoured Willow Cricket Bat
+                PavilionPropBuilder.BuildCricketLegPadPair(pavRoot.transform, $"LockerPads3D_{w}_{c}",
+                    new Vector3(centerX, 0.56f, cz - 0.18f), inwardRot, padWhiteMat, homeJerseyMat);
+                PavilionPropBuilder.BuildContouredCricketBat(pavRoot.transform, $"LockerBat3D_{w}_{c}",
+                    new Vector3(faceX + ws * 0.16f, 0.46f, cz + 0.46f),
+                    inwardRot * Quaternion.Euler(-10f, 0f, 8f), willowMat, gripGreenMat);
+            }
+        }
+
+        // 5. Center Brown Tufted Leather Bench (on Royal-Blue Carpet Runner) + 3D Padded Batting Gloves on top
+        CreatePavilionBox(pavRoot.transform, "Center_LeatherBench_Seat", new Vector3(0f, 0.44f, 0.2f), new Vector3(1.28f, 0.22f, 3.6f), leatherBenchMat);
+        CreatePavilionBox(pavRoot.transform, "Center_LeatherBench_Base", new Vector3(0f, 0.18f, 0.2f), new Vector3(1.12f, 0.34f, 3.3f), walnutWoodMat);
+        CreatePavilionBox(pavRoot.transform, "Center_BenchTowel", new Vector3(0f, 0.56f, 1.05f), new Vector3(1.18f, 0.04f, 0.58f), creamWallMat);
+        PavilionPropBuilder.BuildBattingGlovePair(pavRoot.transform, "Center_BenchGloves3D", new Vector3(0f, 0.58f, 1.05f), padWhiteMat, homeJerseyMat);
+
+        // 6. Back-Left Wooden Cricket Bat Stand holding 6 Contoured 3D Willow Bats (next to left exit wall)
+        CreatePavilionBox(pavRoot.transform, "PavilionRoom_BatRack", new Vector3(-3.15f, 0.44f, 4.18f), new Vector3(1.48f, 0.78f, 0.46f), walnutWoodMat);
+        for (int rb = 0; rb < 6; rb++)
+        {
+            float bx = -3.72f + rb * 0.23f;
+            Material gripMat = (rb % 3 == 0) ? gripGreenMat : ((rb % 3 == 1) ? tunnelDarkMat : gripYellowMat);
+            PavilionPropBuilder.BuildContouredCricketBat(pavRoot.transform, $"StandBat3D_{rb}",
+                new Vector3(bx, 0.46f, 4.22f), Quaternion.Euler(-6f, 0f, 0f), willowMat, gripMat);
+        }
+
+        // 7. Wide Wooden-Framed Clear Glass Double Exit Doors (already swung open outward for an uninterrupted pitch view!)
+        // Outer walnut door frame + top clear transom bar
+        CreatePavilionBox(pavRoot.transform, "ExitFrame_Top", new Vector3(0f, 3.56f, 4.86f), new Vector3(4.72f, 0.14f, 0.26f), walnutWoodMat);
+        CreatePavilionBox(pavRoot.transform, "ExitFrame_TransomBar", new Vector3(0f, 2.95f, 4.86f), new Vector3(4.64f, 0.10f, 0.22f), walnutWoodMat);
+        CreatePavilionBox(pavRoot.transform, "ExitFrame_LeftPost", new Vector3(-2.32f, 1.78f, 4.86f), new Vector3(0.14f, 3.56f, 0.26f), walnutWoodMat);
+        CreatePavilionBox(pavRoot.transform, "ExitFrame_RightPost", new Vector3(2.32f, 1.78f, 4.86f), new Vector3(0.14f, 3.56f, 0.26f), walnutWoodMat);
+        CreatePavilionBox(pavRoot.transform, "ExitFrame_TransomGlass", new Vector3(0f, 3.25f, 4.86f), new Vector3(4.52f, 0.52f, 0.06f), clearDoorGlassMat);
+
+        // Left & Right wooden-framed clear glass double doors swung open (~72 deg) with metallic handles
+        float[] doorSide = { -1f, 1f };
+        for (int ds = 0; ds < doorSide.Length; ds++)
+        {
+            float s = doorSide[ds];
+            GameObject doorPivot = new GameObject(ds == 0 ? "Pavilion_ExitDoor_Left" : "Pavilion_ExitDoor_Right");
+            doorPivot.transform.SetParent(pavRoot.transform, false);
+            doorPivot.transform.localPosition = new Vector3(s * 2.22f, 0f, 4.86f);
+            // Swung open cleanly so the entire green stadium pitch is framed straight ahead!
+            doorPivot.transform.localRotation = Quaternion.Euler(0f, s * -72f, 0f);
+
+            float leafCenter = -s * 0.92f;
+            CreatePavilionBox(doorPivot.transform, "DoorGlass", new Vector3(leafCenter, 1.48f, 0f), new Vector3(1.64f, 2.66f, 0.04f), clearDoorGlassMat);
+            CreatePavilionBox(doorPivot.transform, "StileOuter", new Vector3(-s * 0.06f, 1.48f, 0f), new Vector3(0.12f, 2.92f, 0.09f), walnutWoodMat);
+            CreatePavilionBox(doorPivot.transform, "StileInner", new Vector3(-s * 1.78f, 1.48f, 0f), new Vector3(0.12f, 2.92f, 0.09f), walnutWoodMat);
+            CreatePavilionBox(doorPivot.transform, "RailTop", new Vector3(leafCenter, 2.88f, 0f), new Vector3(1.84f, 0.12f, 0.09f), walnutWoodMat);
+            CreatePavilionBox(doorPivot.transform, "RailBottom", new Vector3(leafCenter, 0.10f, 0f), new Vector3(1.84f, 0.18f, 0.09f), walnutWoodMat);
+            CreatePavilionBox(doorPivot.transform, "HandleBar", new Vector3(-s * 1.66f, 1.25f, 0.09f), new Vector3(0.05f, 0.62f, 0.05f), frameMat);
+        }
+
+        // Green walkway carpet leading straight out from the Dressing Room door to the boundary rope
+        CreatePavilionBox(pavRoot.transform, "Players_Tunnel_Walkway", new Vector3(0f, 0.02f, 7.4f), new Vector3(5.6f, 0.05f, 5.4f), CreateLitMaterial("Tunnel_WalkwayMat", new Color(0.16f, 0.40f, 0.22f), 0.20f));
+
+        // White metal / picket Walk-Out Gate wings opening directly onto the boundary rope
+        float[] gateSide = { -1f, 1f };
+        for (int g = 0; g < gateSide.Length; g++)
+        {
+            float gs = gateSide[g];
+            float hingeX = gs * 3.15f;
+            CreatePavilionBox(pavRoot.transform, $"WalkOutGate_Post_{g}", new Vector3(hingeX, 0.72f, 8.65f), new Vector3(0.16f, 1.44f, 0.16f), whiteConcreteMat);
+            // Open gate rail angled outward toward pitch
+            GameObject gateLeaf = new GameObject($"WalkOutGate_Wing_{g}");
+            gateLeaf.transform.SetParent(pavRoot.transform, false);
+            gateLeaf.transform.localPosition = new Vector3(hingeX, 0f, 8.65f);
+            gateLeaf.transform.localRotation = Quaternion.Euler(0f, gs * -55f, 0f);
+            CreatePavilionBox(gateLeaf.transform, "TopRail", new Vector3(-gs * 0.95f, 1.18f, 0f), new Vector3(1.9f, 0.08f, 0.06f), whiteConcreteMat);
+            CreatePavilionBox(gateLeaf.transform, "BotRail", new Vector3(-gs * 0.95f, 0.28f, 0f), new Vector3(1.9f, 0.08f, 0.06f), whiteConcreteMat);
+            for (int p = 0; p < 7; p++)
+            {
+                float px = -gs * (0.20f + p * 0.26f);
+                CreatePavilionBox(gateLeaf.transform, $"Picket_{p}", new Vector3(px, 0.72f, 0f), new Vector3(0.06f, 1.15f, 0.05f), whiteConcreteMat);
+            }
+        }
+
+        // Home & Away Covered Glass-Roofed Dugouts (seats, bat & helmet rack, drinks cooler, seated teammates)
+        float[] dugoutOffsetsX = { -11.2f, 11.2f };
+        for (int d = 0; d < dugoutOffsetsX.Length; d++)
+        {
+            float dx = dugoutOffsetsX[d];
+            Material teamMat = d == 0 ? homeJerseyMat : awayJerseyMat;
+
+            CreatePavilionBox(pavRoot.transform, $"Dugout_Base_{d}", new Vector3(dx, 0.22f, 6.4f), new Vector3(11.4f, 0.44f, 3.4f), whiteConcreteMat);
+            // Glass-roofed dugout canopy + frame
+            CreatePavilionBox(pavRoot.transform, $"Dugout_GlassRoof_{d}", new Vector3(dx, 2.88f, 6.7f), new Vector3(11.2f, 0.10f, 3.4f), railingGlassMat);
+            CreatePavilionBox(pavRoot.transform, $"Dugout_RoofRim_{d}", new Vector3(dx, 2.88f, 8.38f), new Vector3(11.6f, 0.14f, 0.14f), frameMat);
+            CreatePavilionBox(pavRoot.transform, $"Dugout_GlassShield_{d}", new Vector3(dx, 1.55f, 8.25f), new Vector3(11.2f, 1.25f, 0.08f), railingGlassMat);
+
+            // 6 Cushioned Sports Seats + 4 Seated/Cheering Teammates in matching team jerseys
+            for (int s = 0; s < 6; s++)
+            {
+                float sx = dx - 4.2f + s * 1.68f;
+                CreatePavilionBox(pavRoot.transform, $"Dugout_SeatCushion_{d}_{s}", new Vector3(sx, 0.76f, 6.35f), new Vector3(0.92f, 0.18f, 0.82f), teamMat);
+                CreatePavilionBox(pavRoot.transform, $"Dugout_SeatBack_{d}_{s}", new Vector3(sx, 1.30f, 5.98f), new Vector3(0.92f, 0.92f, 0.18f), teamMat);
+
+                if (s == 1 || s == 2 || s == 4 || s == 5)
+                {
+                    BuildSeatedDugoutTeammate(pavRoot.transform, $"Dugout_Teammate_{d}_{s}", new Vector3(sx, 0.85f, 6.38f), teamMat, skinMat, trouserMat, s == 2);
+                }
+            }
+
+            // Wooden Cricket Bat & Helmet Rack at inner end of dugout
+            float rackX = dx + (d == 0 ? 5.15f : -5.15f);
+            CreatePavilionBox(pavRoot.transform, $"BatRack_Frame_{d}", new Vector3(rackX, 0.98f, 6.2f), new Vector3(0.95f, 1.15f, 0.45f), woodMat);
+            for (int b = 0; b < 3; b++)
+            {
+                CreatePavilionBox(pavRoot.transform, $"RackBat_{d}_{b}", new Vector3(rackX - 0.28f + b * 0.28f, 0.92f, 6.46f), new Vector3(0.11f, 0.82f, 0.06f), willowMat);
+            }
+            for (int h = 0; h < 2; h++)
+            {
+                GameObject helmet = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                helmet.name = $"RackHelmet_{d}_{h}";
+                helmet.transform.SetParent(pavRoot.transform, false);
+                helmet.transform.localPosition = new Vector3(rackX - 0.22f + h * 0.44f, 1.68f, 6.2f);
+                helmet.transform.localScale = new Vector3(0.28f, 0.26f, 0.30f);
+                helmet.GetComponent<Renderer>().sharedMaterial = teamMat;
+                Destroy(helmet.GetComponent<Collider>());
+            }
+
+            // Drinks Cooler Barrel at outer end of dugout
+            float coolerX = dx + (d == 0 ? -5.15f : 5.15f);
+            GameObject cooler = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            cooler.name = $"Drinks_Cooler_{d}";
+            cooler.transform.SetParent(pavRoot.transform, false);
+            cooler.transform.localPosition = new Vector3(coolerX, 0.84f, 6.55f);
+            cooler.transform.localScale = new Vector3(0.55f, 0.42f, 0.55f);
+            cooler.GetComponent<Renderer>().sharedMaterial = coolerMat;
+            Destroy(cooler.GetComponent<Collider>());
+            CreatePavilionBox(pavRoot.transform, $"Drinks_CoolerLid_{d}", new Vector3(coolerX, 1.28f, 6.55f), new Vector3(0.58f, 0.08f, 0.58f), whiteConcreteMat);
+        }
+
+        // =========================================================================
+        // FIRST FLOOR (Y: 4.5 -> 9.4m): Dressing Room Interior + Viewing Balcony + LED Clock
+        // =========================================================================
+        float f1Y = 4.5f;
+        CreatePavilionBox(pavRoot.transform, "Floor1_FloorSlab", new Vector3(0f, f1Y, 4.0f), new Vector3(pavWidth + 1.2f, 0.42f, 9.4f), whiteConcreteMat);
+        CreatePavilionBox(pavRoot.transform, "Floor1_BackWall", new Vector3(0f, f1Y + 2.35f, 1.25f), new Vector3(pavWidth - 1.2f, 4.4f, 0.3f), interiorWallMat);
+
+        // Dressing Room Interior (visible through tinted sliding glass): locker benches, spare kits, warm ceiling lights
+        for (int b = -2; b <= 2; b++)
+        {
+            float bx = b * 6.0f;
+            CreatePavilionBox(pavRoot.transform, $"DressingRoom_Bench_{b + 2}", new Vector3(bx, f1Y + 0.55f, 2.85f), new Vector3(3.4f, 0.45f, 0.85f), woodMat);
+            CreatePavilionBox(pavRoot.transform, $"DressingRoom_Kitbag_{b + 2}", new Vector3(bx + 1.1f, f1Y + 0.98f, 2.85f), new Vector3(0.95f, 0.42f, 0.48f), (b % 2 == 0) ? homeJerseyMat : awayJerseyMat);
+            CreatePavilionBox(pavRoot.transform, $"DressingRoom_WarmLight_{b + 2}", new Vector3(bx, f1Y + 4.35f, 3.1f), new Vector3(2.8f, 0.12f, 0.9f), warmLightMat);
+        }
+
+        // Tinted sliding glass doors + balcony glass railing
+        CreatePavilionBox(pavRoot.transform, "Floor1_TintedSlidingGlass", new Vector3(0f, f1Y + 2.35f, 4.85f), new Vector3(pavWidth - 1.6f, 4.35f, 0.14f), tintedSlidingGlassMat);
+        CreatePavilionBox(pavRoot.transform, "Floor1_BalconyGlassRail", new Vector3(0f, f1Y + 0.78f, 8.62f), new Vector3(pavWidth + 0.9f, 1.15f, 0.08f), railingGlassMat);
+        CreatePavilionBox(pavRoot.transform, "Floor1_BalconyTopBar", new Vector3(0f, f1Y + 1.36f, 8.62f), new Vector3(pavWidth + 0.95f, 0.08f, 0.10f), frameMat);
+
+        // Mounted Digital Match Clock / Run-Rate LED Strip along 1st-floor balcony fascia
+        CreatePavilionBox(pavRoot.transform, "MatchClock_LED_Housing", new Vector3(0f, f1Y - 0.02f, 8.78f), new Vector3(14.5f, 0.62f, 0.22f), tunnelDarkMat);
+        CreatePavilionBox(pavRoot.transform, "MatchClock_LED_Strip", new Vector3(0f, f1Y - 0.02f, 8.91f), new Vector3(13.6f, 0.30f, 0.05f), ledClockMat);
+
+        // =========================================================================
+        // SECOND FLOOR (Y: 9.5 -> 14.4m): Broadcast Commentary Box & VIP Lounge
+        // =========================================================================
+        float f2Y = 9.5f;
+        CreatePavilionBox(pavRoot.transform, "Floor2_FloorSlab", new Vector3(0f, f2Y, 4.0f), new Vector3(pavWidth + 1.2f, 0.42f, 9.4f), whiteConcreteMat);
+        CreatePavilionBox(pavRoot.transform, "Floor2_BackWall", new Vector3(0f, f2Y + 2.35f, 1.25f), new Vector3(pavWidth - 1.2f, 4.4f, 0.3f), interiorWallMat);
+
+        // Broadcast Commentary Desk, Glowing Monitors & 2 Broadcast TV Cameras inside the center booth
+        CreatePavilionBox(pavRoot.transform, "Commentary_Desk", new Vector3(0f, f2Y + 0.92f, 4.0f), new Vector3(12.5f, 0.85f, 1.1f), woodMat);
+        for (int m = -2; m <= 2; m++)
+        {
+            CreatePavilionBox(pavRoot.transform, $"Commentary_Monitor_{m + 2}", new Vector3(m * 2.2f, f2Y + 1.62f, 4.15f), new Vector3(0.95f, 0.56f, 0.08f), monitorGlowMat);
+        }
+        float[] camX = { -7.8f, 7.8f };
+        for (int c = 0; c < camX.Length; c++)
+        {
+            CreatePavilionBox(pavRoot.transform, $"BroadcastCam_Tripod_{c}", new Vector3(camX[c], f2Y + 0.95f, 4.2f), new Vector3(0.24f, 1.5f, 0.24f), frameMat);
+            CreatePavilionBox(pavRoot.transform, $"BroadcastCam_Body_{c}", new Vector3(camX[c], f2Y + 1.85f, 4.45f), new Vector3(0.45f, 0.42f, 0.85f), tunnelDarkMat);
+        }
+        for (int l = -2; l <= 2; l++)
+        {
+            CreatePavilionBox(pavRoot.transform, $"Floor2_WarmLight_{l + 2}", new Vector3(l * 6.0f, f2Y + 4.35f, 3.1f), new Vector3(2.8f, 0.12f, 0.9f), warmLightMat);
+        }
+
+        // Angled Anti-Glare Broadcast Glass Booth (-10 deg outward tilt at top to prevent stadium floodlight glare)
+        GameObject antiGlareGlass = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        antiGlareGlass.name = "Floor2_AngledAntiGlareGlass";
+        antiGlareGlass.isStatic = true;
+        antiGlareGlass.transform.SetParent(pavRoot.transform, false);
+        antiGlareGlass.transform.localPosition = new Vector3(0f, f2Y + 2.35f, 5.15f);
+        antiGlareGlass.transform.localRotation = Quaternion.Euler(-10f, 0f, 0f);
+        antiGlareGlass.transform.localScale = new Vector3(pavWidth - 1.6f, 4.45f, 0.14f);
+        antiGlareGlass.GetComponent<Renderer>().sharedMaterial = antiGlareGlassMat;
+        Destroy(antiGlareGlass.GetComponent<Collider>());
+
+        CreatePavilionBox(pavRoot.transform, "Floor2_BalconyGlassRail", new Vector3(0f, f2Y + 0.78f, 8.62f), new Vector3(pavWidth + 0.9f, 1.15f, 0.08f), railingGlassMat);
+        CreatePavilionBox(pavRoot.transform, "Floor2_BalconyTopBar", new Vector3(0f, f2Y + 1.36f, 8.62f), new Vector3(pavWidth + 0.95f, 0.08f, 0.10f), frameMat);
+
+        // Vertical glass mullions on both floors
+        for (int m = -5; m <= 5; m++)
+        {
+            CreatePavilionBox(pavRoot.transform, $"Floor1_Mullion_{m + 5}", new Vector3(m * 3.1f, f1Y + 2.35f, 4.95f), new Vector3(0.14f, 4.35f, 0.14f), frameMat);
+            CreatePavilionBox(pavRoot.transform, $"Floor2_Mullion_{m + 5}", new Vector3(m * 3.1f, f2Y + 2.35f, 5.25f), new Vector3(0.14f, 4.35f, 0.14f), frameMat);
+        }
+
+        // 4. Crisp White Architectural Columns spanning all 3 floors along the front balcony line
+        float[] columnX = { -16.8f, -10.2f, -4.6f, 4.6f, 10.2f, 16.8f };
+        for (int c = 0; c < columnX.Length; c++)
+        {
+            CreatePavilionBox(pavRoot.transform, $"Pavilion_Column_{c}", new Vector3(columnX[c], 7.35f, 8.35f), new Vector3(0.55f, 14.7f, 0.55f), whiteConcreteMat);
+        }
+
+        // 5. Flat White Overhang Roof Slab + Sponsor Fascia Banner (cleanly beneath 22.8m steel truss roof, zero clipping)
+        CreatePavilionBox(pavRoot.transform, "Pavilion_OverhangRoof", new Vector3(0f, 15.05f, 1.4f), new Vector3(pavWidth + 2.6f, 0.85f, pavDepth + 7.2f), whiteConcreteMat);
+        CreatePavilionBox(pavRoot.transform, "Pavilion_SponsorFasciaBanner", new Vector3(0f, 15.10f, 8.88f), new Vector3(pavWidth + 2.4f, 0.95f, 0.22f), sponsorBannerMat != null ? sponsorBannerMat : frameMat);
+    }
+
+    private static void BuildSeatedDugoutTeammate(Transform parent, string name, Vector3 localPos, Material jerseyMat, Material skinMat, Material trouserMat, bool cheering)
+    {
+        GameObject root = new GameObject(name);
+        root.transform.SetParent(parent, false);
+        root.transform.localPosition = localPos;
+
+        CreatePavilionBox(root.transform, "Torso", new Vector3(0f, 0.42f, 0f), new Vector3(0.36f, 0.52f, 0.22f), jerseyMat);
+        CreatePavilionBox(root.transform, "Thighs", new Vector3(0f, 0.12f, 0.22f), new Vector3(0.34f, 0.16f, 0.44f), trouserMat);
+        CreatePavilionBox(root.transform, "LowerLegs", new Vector3(0f, -0.14f, 0.40f), new Vector3(0.30f, 0.42f, 0.14f), trouserMat);
+
+        GameObject head = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        head.name = "Head";
+        head.transform.SetParent(root.transform, false);
+        head.transform.localPosition = new Vector3(0f, 0.80f, 0.02f);
+        head.transform.localScale = new Vector3(0.22f, 0.25f, 0.22f);
+        head.GetComponent<Renderer>().sharedMaterial = skinMat;
+        Destroy(head.GetComponent<Collider>());
+
+        float armY = cheering ? 0.82f : 0.46f;
+        CreatePavilionBox(root.transform, "LeftArm", new Vector3(-0.24f, armY, 0.06f), new Vector3(0.11f, 0.38f, 0.11f), jerseyMat);
+        CreatePavilionBox(root.transform, "RightArm", new Vector3(0.24f, armY, 0.06f), new Vector3(0.11f, 0.38f, 0.11f), jerseyMat);
+    }
+
+    private static Material CreateEmissiveStripMaterial(string matName, Color col, float emissionMult)
+    {
+        Shader shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color");
+        Material mat = new Material(shader);
+        mat.name = matName;
+        Color hdr = col * emissionMult;
+        if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", hdr);
+        mat.color = hdr;
+        return mat;
+    }
+
+    private static void CreatePavilionBox(Transform parent, string name, Vector3 localPos, Vector3 localScale, Material mat)
+    {
+        GameObject obj = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        obj.name = name;
+        obj.isStatic = true;
+        obj.transform.SetParent(parent, false);
+        obj.transform.localPosition = localPos;
+        obj.transform.localScale = localScale;
+        obj.GetComponent<Renderer>().sharedMaterial = mat;
+        Destroy(obj.GetComponent<Collider>());
+    }
+
+    private static Material CreateTransparentGlassMaterial(string matName, Color col)
+    {
+        Shader shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+        Material mat = new Material(shader);
+        mat.name = matName;
+        if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
+        if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", 0f);
+        if (mat.HasProperty("_SrcBlend")) mat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+        if (mat.HasProperty("_DstBlend")) mat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+        if (mat.HasProperty("_ZWrite")) mat.SetFloat("_ZWrite", 0f);
+        if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", col);
+        mat.color = col;
+        if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.92f);
+        mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        mat.renderQueue = 3000;
+        return mat;
     }
 
     private void BuildJumbotrons(Transform parent, Material displayMat, Material frameMat)

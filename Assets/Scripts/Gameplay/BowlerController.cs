@@ -56,6 +56,7 @@ public class BowlerController : MonoBehaviour
     public string idleTrigger = "ReturnToMark";
 
     private Animator _animator;
+    private BowlerAnimationSync _animSync;
     private bool _isBowling = false;
     private Coroutine _bowlingCoroutine;
 
@@ -63,7 +64,13 @@ public class BowlerController : MonoBehaviour
 
     private void Awake()
     {
-        _animator = GetComponent<Animator>();
+        _animator = GetComponentInChildren<Animator>();
+        _animSync = GetComponent<BowlerAnimationSync>();
+        if (_animSync == null) _animSync = gameObject.AddComponent<BowlerAnimationSync>();
+        if (ballSpawner == null) ballSpawner = GetComponent<BallSpawner>();
+        _animSync.animator = _animator;
+        _animSync.ballSpawner = ballSpawner;
+
         if (transform.position.z < 25f && bowlerMarkPosition.z > 25f)
         {
             transform.position = bowlerMarkPosition;
@@ -74,7 +81,14 @@ public class BowlerController : MonoBehaviour
     {
         if (ballSpawner != null)
         {
-            ballSpawner.PrepareBallInHand();
+            if (_animSync != null)
+            {
+                _animSync.PrepareDeliverySync(IsSpinBowler);
+            }
+            else
+            {
+                ballSpawner.PrepareBallInHand();
+            }
         }
 
         if (autoRepeatDeliveries)
@@ -113,8 +127,9 @@ public class BowlerController : MonoBehaviour
 
         while (true)
         {
-            // Never start next ball while keeper is returning ball OR fielders are still jogging to their marks
-            while ((WicketKeeperController.Instance != null && WicketKeeperController.Instance.IsReturningBallToBowler) ||
+            // Never start next ball while batsman is walking out from pavilion, keeper is returning ball, or fielders are jogging
+            while ((PavilionWalkOutSequence.Instance != null && PavilionWalkOutSequence.Instance.IsWalkOutActive) ||
+                   (WicketKeeperController.Instance != null && WicketKeeperController.Instance.IsReturningBallToBowler) ||
                    (FieldingManager.Instance != null && !FieldingManager.Instance.AreAllFieldersSet()))
             {
                 yield return null;
@@ -145,10 +160,11 @@ public class BowlerController : MonoBehaviour
 
         if (style == BowlerStyle.RightArmFast)
         {
-            bowlerMarkPosition = new Vector3(0.5f, 0f, 28.0f);
-            deliveryCreasePosition = new Vector3(0.5f, 0f, 20.2f);
-            followThroughPosition = new Vector3(1.4f, 0f, 17.5f);
-            runUpSpeed = 6.5f;
+            // Fast Bowler: 14.0m behind PoppingCrease_Bowler (18.90m -> 32.90m), +/-0.65m Over/Round angle, 6.8 m/s
+            bowlerMarkPosition = new Vector3(0.65f, 0f, 32.90f);
+            deliveryCreasePosition = new Vector3(0.65f, 0f, 19.35f); // Front foot plants cleanly behind PoppingCrease_Bowler (18.90m)
+            followThroughPosition = new Vector3(1.55f, 0f, 16.0f);
+            runUpSpeed = 6.8f;
             if (bowlerVisualRoot != null) bowlerVisualRoot.localScale = Vector3.one;
 
             if (ballSpawner != null)
@@ -159,11 +175,11 @@ public class BowlerController : MonoBehaviour
         }
         else if (style == BowlerStyle.RightArmSpin)
         {
-            // Classic Right-Arm Off/Leg Spinner: short 4-step walk-up from 23.2m
-            bowlerMarkPosition = new Vector3(0.55f, 0f, 23.2f);
-            deliveryCreasePosition = new Vector3(0.55f, 0f, 20.2f);
-            followThroughPosition = new Vector3(0.95f, 0f, 19.0f);
-            runUpSpeed = 3.2f;
+            // Spin Bowler: 5.0m behind PoppingCrease_Bowler (18.90m -> 23.90m), 3.5 m/s rhythmic approach
+            bowlerMarkPosition = new Vector3(0.55f, 0f, 23.90f);
+            deliveryCreasePosition = new Vector3(0.55f, 0f, 19.35f);
+            followThroughPosition = new Vector3(1.05f, 0f, 18.0f);
+            runUpSpeed = 3.5f;
             if (bowlerVisualRoot != null) bowlerVisualRoot.localScale = Vector3.one;
 
             if (ballSpawner != null)
@@ -174,11 +190,11 @@ public class BowlerController : MonoBehaviour
         }
         else
         {
-            // Left-Arm Spin around the wicket
-            bowlerMarkPosition = new Vector3(-0.65f, 0f, 23.2f);
-            deliveryCreasePosition = new Vector3(-0.65f, 0f, 20.2f);
-            followThroughPosition = new Vector3(-1.10f, 0f, 19.0f);
-            runUpSpeed = 3.2f;
+            // Left-Arm Spin around the wicket (5.0m approach @ 3.5 m/s)
+            bowlerMarkPosition = new Vector3(-0.65f, 0f, 23.90f);
+            deliveryCreasePosition = new Vector3(-0.65f, 0f, 19.35f);
+            followThroughPosition = new Vector3(-1.15f, 0f, 18.0f);
+            runUpSpeed = 3.5f;
             if (bowlerVisualRoot != null) bowlerVisualRoot.localScale = new Vector3(-1f, 1f, 1f);
 
             if (ballSpawner != null)
@@ -219,7 +235,14 @@ public class BowlerController : MonoBehaviour
             {
                 FieldingManager.Instance.OnBowlerPlanSelected(IsSpinBowler, ballSpawner.deliveryLength, ballSpawner.swingType);
             }
-            ballSpawner.PrepareBallInHand();
+            if (_animSync != null)
+            {
+                _animSync.PrepareDeliverySync(IsSpinBowler);
+            }
+            else
+            {
+                ballSpawner.PrepareBallInHand();
+            }
         }
 
         // Hold bowler at top of mark until all 9 fielders & Wicket Keeper are settled in ReadyStance (MCC Rule)
@@ -406,8 +429,8 @@ public class BowlerController : MonoBehaviour
                 bowlingWristPivot.localRotation = Quaternion.Euler(wristSnap, 0f, 0f);
             }
 
-            // Release slightly ahead of perpendicular vertical plane (+22 deg, t ~ 0.57)
-            if (!hasReleased && t >= 0.57f)
+            // Release at exact 12 o'clock apex (currentArmAngle == 0 deg -> t ~ 0.48 on -115..+125)
+            if (!hasReleased && currentArmAngle >= 0f)
             {
                 hasReleased = true;
                 AnimEvent_ReleaseBall();
@@ -421,9 +444,9 @@ public class BowlerController : MonoBehaviour
             AnimEvent_ReleaseBall();
         }
 
-        // 4. Phase 4: Aggressive Fold-Over Follow-Through (Torso collapses over front leg, arm snaps across to left shin)
+        // 4. Phase 4: Follow-Through Stride (1.5s off to the side of the pitch before resetting to mark)
         float followElapsed = 0f;
-        float followDuration = 0.90f;
+        float followDuration = 1.50f;
         Vector3 releaseCreasePos = transform.position;
 
         while (followElapsed < followDuration)
@@ -470,7 +493,14 @@ public class BowlerController : MonoBehaviour
 
         if (ballSpawner != null)
         {
-            ballSpawner.PrepareBallInHand();
+            if (_animSync != null)
+            {
+                _animSync.PrepareDeliverySync(IsSpinBowler);
+            }
+            else
+            {
+                ballSpawner.PrepareBallInHand();
+            }
         }
 
         _isBowling = false;
@@ -580,7 +610,8 @@ public class BowlerController : MonoBehaviour
                 bowlingWristPivot.localRotation = Quaternion.Euler(wristTwist, 35f * t, 0f);
             }
 
-            if (!hasReleased && t >= 0.54f)
+            // Release at exact 12 o'clock apex (armAngle == 0 deg) for clear flighted wrist-spin read
+            if (!hasReleased && armAngle >= 0f)
             {
                 hasReleased = true;
                 AnimEvent_ReleaseBall();
@@ -628,10 +659,19 @@ public class BowlerController : MonoBehaviour
     /// </summary>
     public void AnimEvent_ReleaseBall()
     {
-        if (ballSpawner != null)
+        if (_animSync != null)
+        {
+            _animSync.OnBowlerReleaseFrame();
+        }
+        else if (ballSpawner != null)
         {
             ballSpawner.OnBowlerReleaseEvent();
         }
+    }
+
+    public void OnBowlerReleaseFrame()
+    {
+        AnimEvent_ReleaseBall();
     }
 
     /// <summary>
@@ -639,6 +679,7 @@ public class BowlerController : MonoBehaviour
     /// </summary>
     public void AnimEvent_DeliveryCompleted()
     {
+        if (_animSync != null) _animSync.EndDeliverySync();
         _isBowling = false;
     }
 }

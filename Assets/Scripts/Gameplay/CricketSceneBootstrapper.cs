@@ -66,7 +66,8 @@ public class CricketSceneBootstrapper : MonoBehaviour
             _isHmdRunning = true;
         }
 
-        if (autoBowlOnStart && _activeBowler != null)
+        bool walkOutHoldingFirstBall = PavilionWalkOutSequence.Instance != null && PavilionWalkOutSequence.Instance.IsWalkOutActive;
+        if (autoBowlOnStart && _activeBowler != null && !walkOutHoldingFirstBall)
         {
             _activeBowler.Invoke(nameof(BowlerController.StartDelivery), 2.0f);
         }
@@ -108,9 +109,11 @@ public class CricketSceneBootstrapper : MonoBehaviour
 
     private void EnsureEnvironmentSetup()
     {
-        // 0. Build (or upgrade legacy dusk) Modern Daytime International Cricket Stadium
+        // 0. Build (or upgrade legacy dusk / pre-pavilion) Modern Daytime International Cricket Stadium
         GameObject existingStadium = GameObject.Find("--- INTERNATIONAL CRICKET STADIUM ---");
-        bool needsDaytimeUpgrade = existingStadium == null || existingStadium.transform.Find("Daytime_SkyDome") == null;
+        bool needsDaytimeUpgrade = existingStadium == null ||
+                                   existingStadium.transform.Find("Daytime_SkyDome") == null ||
+                                   existingStadium.transform.Find("SquareOfWicket_3Story_Pavilion/Center_BenchGloves3D") == null;
         if (needsDaytimeUpgrade)
         {
             StadiumBuilder builder = gameObject.GetComponent<StadiumBuilder>();
@@ -123,6 +126,7 @@ public class CricketSceneBootstrapper : MonoBehaviour
         {
             BuildRuntimePitchAndCreases();
         }
+        EnsureFlatPitchColliderAndPhysics();
 
         // 2. VR Cricket Bat
         if (FindAnyObjectByType<BatCollision>() == null)
@@ -187,6 +191,26 @@ public class CricketSceneBootstrapper : MonoBehaviour
             eyeObj.AddComponent<BallSmoothPursuitGazeTracker>();
             eyeObj.AddComponent<EyeTrackingLabUI>();
         }
+
+        // 10. Event-Based Hinglish/English Commentary + Night Match Fireworks & VR-Safe Floodlight Show
+        if (FindAnyObjectByType<CommentaryManager>() == null)
+        {
+            GameObject commObj = new GameObject("Commentary_And_Pyro_System");
+            commObj.AddComponent<CommentaryManager>();
+            commObj.AddComponent<StadiumPyroAndLightShow>();
+        }
+
+        // 11. VR Player Pavilion Spawn, Walk-Out to Batting Crease & Walk-in-Place (WIP) Locomotion
+        if (FindAnyObjectByType<PavilionWalkOutSequence>() == null)
+        {
+            GameObject walkObj = new GameObject("Pavilion_WalkOut_Sequence");
+            walkObj.AddComponent<PavilionWalkOutSequence>();
+            walkObj.AddComponent<WalkInPlaceLocomotion>();
+        }
+        else if (FindAnyObjectByType<WalkInPlaceLocomotion>() == null)
+        {
+            gameObject.AddComponent<WalkInPlaceLocomotion>();
+        }
     }
 
     private void EnsureVRPlayerRig()
@@ -233,6 +257,32 @@ public class CricketSceneBootstrapper : MonoBehaviour
             GameObject simObj = Instantiate(xrSimulatorPrefab);
             simObj.name = "XR Interaction Simulator";
         }
+
+        HideFloatingSimulatorOverlayPanels();
+    }
+
+    /// <summary>
+    /// Hides the giant floating black/white "Input Selection" / XR Device Simulator UI canvas
+    /// so it never hovers over the stadium stands or casts a shadow across the outfield.
+    /// </summary>
+    private void HideFloatingSimulatorOverlayPanels()
+    {
+        var simulators = FindObjectsByType<UnityEngine.XR.Interaction.Toolkit.Inputs.Simulation.XRInteractionSimulator>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        foreach (var sim in simulators)
+        {
+            if (sim == null) continue;
+            Canvas[] canvases = sim.GetComponentsInChildren<Canvas>(true);
+            foreach (Canvas c in canvases)
+            {
+                c.gameObject.SetActive(false);
+            }
+            Renderer[] rends = sim.GetComponentsInChildren<Renderer>(true);
+            foreach (Renderer r in rends)
+            {
+                r.enabled = false;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+        }
     }
 
     private void EnsureGameSystems()
@@ -269,6 +319,11 @@ public class CricketSceneBootstrapper : MonoBehaviour
         {
             gm.gameObject.AddComponent<BowlerAIAgent>();
         }
+
+        if (FindAnyObjectByType<MatchTelemetryLogger>() == null)
+        {
+            gm.gameObject.AddComponent<MatchTelemetryLogger>();
+        }
     }
 
     private void BuildRuntimePitchAndCreases()
@@ -287,7 +342,7 @@ public class CricketSceneBootstrapper : MonoBehaviour
         pitch.transform.localScale = new Vector3(3.05f, 0.10f, 22.56f);
 
         BoxCollider pitchCol = pitch.GetComponent<BoxCollider>();
-        if (pitchTurfMaterial != null) pitchCol.sharedMaterial = pitchTurfMaterial;
+        pitchCol.sharedMaterial = BallPhysics.GetOrCreateCricketPitchPhysicsMaterial();
 
         Renderer pitchRend = pitch.GetComponent<Renderer>();
         pitchRend.material = new Material(Shader.Find("Universal Render Pipeline/Lit"))
@@ -329,6 +384,28 @@ public class CricketSceneBootstrapper : MonoBehaviour
         GameObject bowlStumps = CreateStumpsSet("Bowling_Stumps", envRoot.transform, new Vector3(0f, 0f, 20.12f));
         StumpsController bowlStumpCtrl = bowlStumps.AddComponent<StumpsController>();
         bowlStumpCtrl.isBattingEnd = false;
+    }
+
+    /// <summary>
+    /// Enforces 120 Hz physics timestep and guarantees the playable cricket pitch uses a single,
+    /// perfectly flat BoxCollider with CricketPitchMaterial (no bumpy MeshColliders).
+    /// </summary>
+    private void EnsureFlatPitchColliderAndPhysics()
+    {
+        Time.fixedDeltaTime = 0.008333f;
+
+        GameObject pitch = GameObject.Find("Pitch_22Yards");
+        if (pitch == null) pitch = GameObject.FindWithTag("Pitch");
+        if (pitch == null) return;
+
+        // Remove any bumpy MeshCollider on the clay strip
+        MeshCollider meshCol = pitch.GetComponent<MeshCollider>();
+        if (meshCol != null) Destroy(meshCol);
+
+        BoxCollider boxCol = pitch.GetComponent<BoxCollider>();
+        if (boxCol == null) boxCol = pitch.AddComponent<BoxCollider>();
+        boxCol.isTrigger = false;
+        boxCol.sharedMaterial = BallPhysics.GetOrCreateCricketPitchPhysicsMaterial();
     }
 
     private void BuildRuntimeBat()
@@ -484,9 +561,10 @@ public class CricketSceneBootstrapper : MonoBehaviour
         bp.pitchBounceClip = CreateSyntheticAudioClip("PitchBounce", 180f, 0.09f);
 
         TrailRenderer trail = ballObj.AddComponent<TrailRenderer>();
-        trail.time = 0.45f;
-        trail.startWidth = 0.04f;
-        trail.endWidth = 0.005f;
+        trail.time = 0.25f;
+        trail.startWidth = 0.02f;
+        trail.endWidth = 0.0f;
+        trail.enabled = false; // Disabled in live VR gameplay (no red trajectory line)
         bp.ballTrail = trail;
 
         ballObj.GetComponent<Renderer>().sharedMaterial = BallPhysics.GetOrCreateLeatherMaterial();

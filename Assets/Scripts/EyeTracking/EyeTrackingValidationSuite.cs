@@ -147,6 +147,10 @@ public class EyeTrackingValidationSuite : MonoBehaviour
             _activeCoroutine = null;
         }
         HideStimulusRig();
+        if (VREyeTrackingManager.Instance != null)
+        {
+            VREyeTrackingManager.Instance.SetSimulatedValidationTarget(null);
+        }
         if (state != ProtocolState.Idle)
         {
             state = ProtocolState.Idle;
@@ -199,6 +203,7 @@ public class EyeTrackingValidationSuite : MonoBehaviour
 
             Vector3 localDir = AnglesToLocalDirection(az, el);
             PositionTarget(localDir, dist, false);
+            eyeMgr.SetSimulatedValidationTarget(localDir);
 
             float elapsed = 0f;
             while (elapsed < 1.6f)
@@ -263,6 +268,7 @@ public class EyeTrackingValidationSuite : MonoBehaviour
         LogCalibrationReliabilityCsv(eyeMgr, preErrorDeg, postErrorDeg);
 
         HideStimulusRig();
+        eyeMgr.SetSimulatedValidationTarget(null);
         state = ProtocolState.Idle;
         statusMessage = $"CALIBRATION DONE | Pre: {preErrorDeg:F2} deg -> Post: {postErrorDeg:F2} deg";
         OnValidationStateChanged?.Invoke();
@@ -306,6 +312,7 @@ public class EyeTrackingValidationSuite : MonoBehaviour
             ValidationTargetSpec spec = targets[t];
             Vector3 targetLocalDir = AnglesToLocalDirection(spec.azimuthDeg, spec.elevationDeg);
             PositionTarget(targetLocalDir, spec.distanceMeters, false);
+            eyeMgr.SetSimulatedValidationTarget(targetLocalDir);
 
             localGazeWindow.Clear();
             angularErrorsWindow.Clear();
@@ -366,6 +373,7 @@ public class EyeTrackingValidationSuite : MonoBehaviour
         }
 
         HideStimulusRig();
+        eyeMgr.SetSimulatedValidationTarget(null);
         ExportValidationResultsToDisk(eyeMgr);
 
         state = ProtocolState.Idle;

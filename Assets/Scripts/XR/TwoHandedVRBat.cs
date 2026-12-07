@@ -19,9 +19,27 @@ public class TwoHandedVRBat : MonoBehaviour
     public Transform secondaryAttachBottom;
 
     [Header("Ergonomic Grip & Swing Settings")]
-    [Tooltip("Natural forward tilt angle (degrees) when holding a VR controller in a batting stance")]
-    public float ergonomicAttachPitch = 35f;
+    [Tooltip("Natural downward wrist-angle tilt offset (22-28 deg) so the blade hangs toward the crease without wrist strain.")]
+    [Range(15f, 35f)]
+    public float ergonomicAttachPitch = 25f;
     public Vector3 handleLocalAxis = Vector3.up;
+    [Tooltip("Smooth follow responsiveness in FixedUpdate (eliminates VR controller micro-jitter).")]
+    public float followSmoothFactor = 0.65f;
+
+    [Header("Subtle VR Swing Assist (Skill-Preserving)")]
+    [Tooltip("Prevents unfair VR depth-perception air-misses by gently aligning the sweet spot within 14cm during active swings.")]
+    public bool enableSubtleSwingAssist = true;
+    [Tooltip("Minimum bat-head swing speed (m/s) required before subtle swing assist activates.")]
+    public float minAssistSwingSpeed = 3.5f;
+    [Tooltip("Maximum near-miss distance (meters) from sweet spot to assist (0.14m = 14 cm; wider misses stay unassisted).")]
+    public float maxAssistRadius = 0.14f;
+    [Tooltip("Gentle Lerp factor (0.25) toward ball height inside the assist radius.")]
+    [Range(0.05f, 0.45f)]
+    public float assistLerpFactor = 0.25f;
+    [Tooltip("Distance window (meters) around the batting crease where incoming balls are eligible for subtle assist.")]
+    public float assistCreaseWindowMeters = 0.60f;
+    public float battingCreaseZ = 1.22f;
+    public Vector3 sweetSpotLocalOffset = new Vector3(0f, 0.26f, 0.01f);
 
     [Header("Crease Stand Pose (When Not Held)")]
     public Vector3 creaseRestPosition = new Vector3(0.18f, 0.82f, 1.38f);
@@ -38,6 +56,8 @@ public class TwoHandedVRBat : MonoBehaviour
     private GameObject _bottomGloveRH;
     private GameObject _topGloveLH;
     private GameObject _bottomGloveLH;
+    private Vector3 _prevSweetSpotWorldPos;
+    private float _currentBatHeadSpeedMs;
 
     public bool IsHeld => _primaryInteractor != null || _stickyTopHand != null;
     public bool IsTwoHanded => (_primaryInteractor != null && _secondaryInteractor != null) ||
@@ -218,6 +238,12 @@ public class TwoHandedVRBat : MonoBehaviour
                 _stickyBottomHand = leftHanded ? leftHand : rightHand;
             }
         }
+        else if (_stickyTopHand != null)
+        {
+            // Transfer single dominant-hand equipped bat when toggling RH / LH
+            Transform dominant = FindControllerTransform(leftHanded ? "Left" : "Right");
+            if (dominant != null) _stickyTopHand = dominant;
+        }
         else if (!IsHeld)
         {
             ApplyRestingState();
@@ -275,10 +301,13 @@ public class TwoHandedVRBat : MonoBehaviour
         if (span.sqrMagnitude < 0.0004f) return;
 
         Vector3 handleUp = span.normalized;
-        Quaternion baseRot = topHand.rotation * Quaternion.Euler(-ergonomicAttachPitch, 0f, 0f);
-        Vector3 baseUp = baseRot * handleLocalAxis.normalized;
+        Quaternion topBaseRot = topHand.rotation * Quaternion.Euler(-ergonomicAttachPitch, 0f, 0f);
+        Quaternion bottomBaseRot = bottomHand.rotation * Quaternion.Euler(-ergonomicAttachPitch, 0f, 0f);
+        // Blend blade face rotation smoothly between both hands for natural cover drives, cuts & flicks
+        Quaternion blendedBaseRot = Quaternion.Slerp(topBaseRot, bottomBaseRot, 0.45f);
+        Vector3 baseUp = blendedBaseRot * handleLocalAxis.normalized;
 
-        Quaternion targetRot = Quaternion.FromToRotation(baseUp, handleUp) * baseRot;
+        Quaternion targetRot = Quaternion.FromToRotation(baseUp, handleUp) * blendedBaseRot;
         Vector3 midHandPos = (topHand.position + bottomHand.position) * 0.5f;
 
         float midHandleY = 0.725f;
@@ -295,28 +324,61 @@ public class TwoHandedVRBat : MonoBehaviour
     {
         if (fixedDt <= 0f) return;
 
-        Vector3 desiredVel = (targetPos - _rb.position) * 35f;
-        if (desiredVel.magnitude > 30f) desiredVel = desiredVel.normalized * 30f;
-        _rb.linearVelocity = desiredVel;
-
-        Quaternion rotDelta = targetRot * Quaternion.Inverse(_rb.rotation);
-        if (rotDelta.w < 0f)
+        // Track live bat-head swing speed for subtle VR swing assist gating (> 3.5 m/s)
+        Vector3 currSweetSpotWorld = _rb.position + (_rb.rotation * sweetSpotLocalOffset);
+        if (_prevSweetSpotWorldPos.sqrMagnitude > 0.0001f)
         {
-            rotDelta.x = -rotDelta.x;
-            rotDelta.y = -rotDelta.y;
-            rotDelta.z = -rotDelta.z;
-            rotDelta.w = -rotDelta.w;
+            _currentBatHeadSpeedMs = Vector3.Distance(currSweetSpotWorld, _prevSweetSpotWorldPos) / fixedDt;
+        }
+        _prevSweetSpotWorldPos = currSweetSpotWorld;
+
+        // Subtle VR Swing Assist: active ONLY during active swings (> 3.5 m/s) for near-misses <= 14 cm
+        if (enableSubtleSwingAssist && _currentBatHeadSpeedMs > minAssistSwingSpeed)
+        {
+            ApplySubtleSwingAssist(ref targetPos, ref targetRot);
         }
 
-        rotDelta.ToAngleAxis(out float angleDeg, out Vector3 axis);
-        if (angleDeg > 0.05f && axis.sqrMagnitude > 0.0001f)
+        // Zero-jitter physics follow via MovePosition / MoveRotation (ContinuousDynamic + Interpolate)
+        float t = Mathf.Clamp01(followSmoothFactor);
+        Vector3 nextPos = Vector3.Lerp(_rb.position, targetPos, t);
+        Quaternion nextRot = Quaternion.Slerp(_rb.rotation, targetRot, t);
+        _rb.MovePosition(nextPos);
+        _rb.MoveRotation(nextRot);
+    }
+
+    private void ApplySubtleSwingAssist(ref Vector3 targetPos, ref Quaternion targetRot)
+    {
+        BallPhysics[] balls = FindObjectsByType<BallPhysics>(FindObjectsSortMode.None);
+        if (balls == null || balls.Length == 0) return;
+
+        Vector3 sweetSpotTargetWorld = targetPos + (targetRot * sweetSpotLocalOffset);
+        BallPhysics bestBall = null;
+        float bestDist = maxAssistRadius;
+
+        for (int i = 0; i < balls.Length; i++)
         {
-            Vector3 desiredAngVel = axis.normalized * (angleDeg * Mathf.Deg2Rad * 32f);
-            _rb.angularVelocity = Vector3.ClampMagnitude(desiredAngVel, 50f);
+            BallPhysics b = balls[i];
+            if (b == null || !b.gameObject.activeInHierarchy || b.Rb == null || b.Rb.isKinematic) continue;
+            // Only assist incoming balls traveling toward the batsman within 0.6m of the batting crease
+            if (b.Rb.linearVelocity.z >= -2.0f) continue;
+            if (Mathf.Abs(b.Rb.position.z - battingCreaseZ) > assistCreaseWindowMeters) continue;
+
+            float d = Vector3.Distance(sweetSpotTargetWorld, b.Rb.position);
+            if (d <= bestDist)
+            {
+                bestDist = d;
+                bestBall = b;
+            }
         }
-        else
+
+        if (bestBall != null)
         {
-            _rb.angularVelocity = Vector3.zero;
+            // Gently align the sweet-spot plane with the ball's arrival height/position (Lerp 0.25)
+            Vector3 desiredDelta = bestBall.Rb.position - sweetSpotTargetWorld;
+            // Emphasize vertical & lateral alignment without warping depth excessively
+            Vector3 clampedDelta = new Vector3(desiredDelta.x * 0.75f, desiredDelta.y, desiredDelta.z * 0.35f);
+            clampedDelta = Vector3.ClampMagnitude(clampedDelta, maxAssistRadius);
+            targetPos += clampedDelta * assistLerpFactor;
         }
     }
 
@@ -407,6 +469,123 @@ public class TwoHandedVRBat : MonoBehaviour
 
         ApplyRestingState();
         UpdateGloveHandsVisibility();
+    }
+
+    /// <summary>
+    /// Parks the bat cleanly on the Dressing Room rack with physics & colliders disabled
+    /// so the player's hands are free while inside the Pavilion.
+    /// </summary>
+    public void ParkBatInPavilionRack(Vector3 rackPos, Quaternion rackRot)
+    {
+        _stickyTopHand = null;
+        _stickyBottomHand = null;
+
+        if (_rb != null)
+        {
+            _rb.useGravity = false;
+            _rb.linearVelocity = Vector3.zero;
+            _rb.angularVelocity = Vector3.zero;
+            _rb.isKinematic = true;
+        }
+
+        foreach (Collider c in GetComponentsInChildren<Collider>(true))
+        {
+            c.enabled = false;
+        }
+
+        transform.SetPositionAndRotation(rackPos, rackRot);
+        UpdateGloveHandsVisibility();
+    }
+
+    /// <summary>
+    /// Auto-equips the bat cleanly into the player's dominant VR hand (RightHand for RH, LeftHand for LH)
+    /// with ContinuousDynamic physics, 25-deg wrist tilt, 0.6/0.1s haptic pulse, and leather-grip SFX.
+    /// </summary>
+    public void EquipInDominantHand(bool playFeedback = true)
+    {
+        foreach (Collider c in GetComponentsInChildren<Collider>(true))
+        {
+            c.enabled = true;
+        }
+
+        if (_rb != null)
+        {
+            _rb.isKinematic = false;
+            _rb.useGravity = false;
+            _rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            _rb.interpolation = RigidbodyInterpolation.Interpolate;
+        }
+
+        var rig = FindAnyObjectByType<VRCricketPlayerRig>();
+        bool leftHanded = rig != null && rig.stance == VRCricketPlayerRig.BatsmanStance.LeftHanded;
+
+        Transform dominantHand = FindControllerTransform(leftHanded ? "Left" : "Right");
+        if (dominantHand == null)
+        {
+            dominantHand = FindControllerTransform(leftHanded ? "Right" : "Left");
+        }
+
+        if (dominantHand != null)
+        {
+            _stickyTopHand = dominantHand;
+            _stickyBottomHand = null;
+
+            Quaternion targetRot = dominantHand.rotation * Quaternion.Euler(-ergonomicAttachPitch, 0f, 0f);
+            Vector3 attachOffset = primaryAttachTop != null ? primaryAttachTop.localPosition : new Vector3(0f, 0.80f, 0f);
+            Vector3 targetPos = dominantHand.position - (targetRot * attachOffset);
+            transform.SetPositionAndRotation(targetPos, targetRot);
+            if (_rb != null)
+            {
+                _rb.position = targetPos;
+                _rb.rotation = targetRot;
+            }
+        }
+
+        UpdateGloveHandsVisibility();
+
+        if (playFeedback)
+        {
+            SendDominantGripHaptic(leftHanded ? UnityEngine.XR.XRNode.LeftHand : UnityEngine.XR.XRNode.RightHand, 0.6f, 0.1f);
+            PlayLeatherGripSnapSfx();
+        }
+    }
+
+    private static void SendDominantGripHaptic(UnityEngine.XR.XRNode node, float amplitude, float duration)
+    {
+        var devices = new System.Collections.Generic.List<UnityEngine.XR.InputDevice>();
+        UnityEngine.XR.InputDevices.GetDevicesAtXRNode(node, devices);
+        foreach (var dev in devices)
+        {
+            if (dev.isValid && dev.TryGetHapticCapabilities(out var caps) && caps.supportsImpulse)
+            {
+                dev.SendHapticImpulse(0u, amplitude, duration);
+            }
+        }
+    }
+
+    private void PlayLeatherGripSnapSfx()
+    {
+        AudioSource src = GetComponent<AudioSource>();
+        if (src == null) src = gameObject.AddComponent<AudioSource>();
+
+        const int sr = 22050;
+        const float dur = 0.09f;
+        int len = Mathf.RoundToInt(sr * dur);
+        float[] data = new float[len];
+        System.Random rng = new System.Random(771);
+        float lp = 0f;
+        for (int i = 0; i < len; i++)
+        {
+            float t = i / (float)len;
+            float env = Mathf.Exp(-t * 28f);
+            float white = (float)(rng.NextDouble() * 2.0 - 1.0);
+            lp = Mathf.Lerp(lp, white, 0.25f);
+            float thump = Mathf.Sin(2f * Mathf.PI * 145f * t) * 0.45f;
+            data[i] = (lp * 0.55f + thump) * env * 0.75f;
+        }
+        AudioClip clip = AudioClip.Create("LeatherGripSnap", len, 1, sr, false);
+        clip.SetData(data, 0);
+        src.PlayOneShot(clip, 0.75f);
     }
 
     private Transform FindControllerTransform(string sideKeyword)

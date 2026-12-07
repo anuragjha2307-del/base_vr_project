@@ -34,6 +34,20 @@ public class CrowdAudioManager : MonoBehaviour
     private AudioClip _djAirhornClip;
 
     private Coroutine _fadeRoutine;
+    private bool _commentaryDuckingActive;
+
+    public void SetCommentaryDucking(bool duck)
+    {
+        _commentaryDuckingActive = duck;
+        if (_ambientSource != null)
+        {
+            _ambientSource.volume = duck ? Mathf.Min(0.18f, ambientMurmurVolume * 0.65f) : ambientMurmurVolume;
+        }
+        if (_reactionSource != null && _reactionSource.isPlaying && duck)
+        {
+            _reactionSource.volume = Mathf.Min(_reactionSource.volume, 0.45f);
+        }
+    }
 
     private void Awake()
     {
@@ -95,6 +109,16 @@ public class CrowdAudioManager : MonoBehaviour
     {
         TriggerStadiumCrowdCheer(5.0f);
         PlayReactionWithCrossfade(_wicketRoarClip, wicketRoarVolume, 5.0f, false);
+    }
+
+    /// <summary>
+    /// Plays an energetic welcoming stadium crowd cheer as the VR batsman walks out
+    /// from the Pavilion tunnel across the boundary rope to the batting crease.
+    /// </summary>
+    public void PlayWalkOutCheer()
+    {
+        TriggerStadiumCrowdCheer(5.5f);
+        PlayReactionWithCrossfade(_fourCheerClip, 0.90f, 5.0f, true);
     }
 
     private void PlayReactionWithCrossfade(AudioClip clip, float peakVolume, float holdDuration, bool playHorn)

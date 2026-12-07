@@ -3,7 +3,7 @@ using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 /// <summary>
-/// Toggleable World-Space VR Eye-Tracking Lab UI ([E] key) for controlling:
+/// Toggleable World-Space VR Eye-Tracking Lab UI ([Y] key) for controlling:
 /// - 5-Point Eye Calibration ([F5])
 /// - 74-Target Spatial Validation ([F6]) & Quick 12-Target Test ([F7])
 /// - Vision Correction Metadata (Uncorrected / Glasses / Contacts)
@@ -27,6 +27,8 @@ public class EyeTrackingLabUI : MonoBehaviour
     private Text _visionBtnText;
     private Text _foveatedBtnText;
     private Text _gazeUiBtnText;
+    private Text _simEyeBtnText;
+    private Text _headConeBtnText;
     private RawImage _heatmapPreview;
     private float _uiRefreshTimer;
 
@@ -78,14 +80,39 @@ public class EyeTrackingLabUI : MonoBehaviour
 
     private void HandleHotkeys()
     {
-        bool toggleE = (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame) || Input.GetKeyDown(KeyCode.E);
-        bool calF5 = (Keyboard.current != null && Keyboard.current.f5Key.wasPressedThisFrame) || Input.GetKeyDown(KeyCode.F5);
-        bool valF6 = (Keyboard.current != null && Keyboard.current.f6Key.wasPressedThisFrame) || Input.GetKeyDown(KeyCode.F6);
-        bool quickF7 = (Keyboard.current != null && Keyboard.current.f7Key.wasPressedThisFrame) || Input.GetKeyDown(KeyCode.F7);
+        bool toggleEyeLab = false;
+        bool calF5 = false;
+        bool valF6 = false;
+        bool quickF7 = false;
+        bool simEyeF8 = false;
 
-        if (toggleE)
+#if ENABLE_INPUT_SYSTEM
+        if (Keyboard.current != null)
+        {
+            if (Keyboard.current.yKey.wasPressedThisFrame) toggleEyeLab = true;
+            if (Keyboard.current.f5Key.wasPressedThisFrame) calF5 = true;
+            if (Keyboard.current.f6Key.wasPressedThisFrame) valF6 = true;
+            if (Keyboard.current.f7Key.wasPressedThisFrame) quickF7 = true;
+            if (Keyboard.current.f8Key.wasPressedThisFrame) simEyeF8 = true;
+        }
+#endif
+
+#if ENABLE_LEGACY_INPUT_MANAGER
+        if (Input.GetKeyDown(KeyCode.Y)) toggleEyeLab = true;
+        if (Input.GetKeyDown(KeyCode.F5)) calF5 = true;
+        if (Input.GetKeyDown(KeyCode.F6)) valF6 = true;
+        if (Input.GetKeyDown(KeyCode.F7)) quickF7 = true;
+        if (Input.GetKeyDown(KeyCode.F8)) simEyeF8 = true;
+#endif
+
+        if (toggleEyeLab)
         {
             TogglePanel();
+        }
+        if (simEyeF8 && VREyeTrackingManager.Instance != null)
+        {
+            VREyeTrackingManager.Instance.ToggleSimulatedEyeGaze();
+            RefreshPanelTexts();
         }
         if (calF5 && EyeTrackingValidationSuite.Instance != null)
         {
@@ -164,11 +191,14 @@ public class EyeTrackingLabUI : MonoBehaviour
         _visionBtnText = CreateButton(_panelRoot.transform, "BtnVision", new Vector2(-280f, -110f), new Vector2(340f, 52f), new Color(0.28f, 0.32f, 0.44f),
             "VISION: UNCORRECTED", () => { VREyeTrackingManager.Instance?.CycleVisionCorrection(); RefreshPanelTexts(); });
 
-        _foveatedBtnText = CreateButton(_panelRoot.transform, "BtnFoveated", new Vector2(-280f, -172f), new Vector2(340f, 52f), new Color(0.28f, 0.32f, 0.44f),
+        _foveatedBtnText = CreateButton(_panelRoot.transform, "BtnFoveated", new Vector2(-280f, -172f), new Vector2(340f, 48f), new Color(0.28f, 0.32f, 0.44f),
             "FOVEATED RENDERING: OFF", () => { VREyeTrackingManager.Instance?.ToggleFoveatedRendering(); RefreshPanelTexts(); });
 
-        _gazeUiBtnText = CreateButton(_panelRoot.transform, "BtnGazeUI", new Vector2(-280f, -234f), new Vector2(340f, 52f), new Color(0.28f, 0.32f, 0.44f),
+        _gazeUiBtnText = CreateButton(_panelRoot.transform, "BtnGazeUI", new Vector2(-280f, -226f), new Vector2(340f, 48f), new Color(0.28f, 0.32f, 0.44f),
             "GAZE UI DWELL: OFF", () => { VREyeTrackingManager.Instance?.ToggleGazeUISelection(); RefreshPanelTexts(); });
+
+        _simEyeBtnText = CreateButton(_panelRoot.transform, "BtnSimEye", new Vector2(-280f, -280f), new Vector2(340f, 48f), new Color(0.18f, 0.44f, 0.62f),
+            "SIM EYE GAZE [F8]: OFF", () => { VREyeTrackingManager.Instance?.ToggleSimulatedEyeGaze(); RefreshPanelTexts(); });
 
         // Right column: Live Holmqvist Metrics + FOV Heatmap + Ball Smooth Pursuit
         _metricsText = CreateText(_panelRoot.transform, "MetricsText", new Vector2(185f, 130f), new Vector2(510f, 150f), 20, FontStyle.Normal, new Color(0.88f, 0.94f, 1f), "Metrics ready.");
@@ -189,7 +219,10 @@ public class EyeTrackingLabUI : MonoBehaviour
         _pursuitText = CreateText(_panelRoot.transform, "PursuitText", new Vector2(325f, -70f), new Vector2(240f, 210f), 19, FontStyle.Normal, new Color(1f, 0.92f, 0.55f), "Ball Pursuit:\nWaiting for ball...");
         _pursuitText.alignment = TextAnchor.UpperLeft;
 
-        CreateButton(_panelRoot.transform, "BtnExport", new Vector2(185f, -234f), new Vector2(340f, 52f), new Color(0.45f, 0.34f, 0.68f),
+        _headConeBtnText = CreateButton(_panelRoot.transform, "BtnHeadCone", new Vector2(185f, -226f), new Vector2(340f, 48f), new Color(0.22f, 0.46f, 0.36f),
+            "HEAD CONE ASSIST: ON (6.5°)", () => { VREyeTrackingManager.Instance?.ToggleHeadGazeBallConeAssist(); RefreshPanelTexts(); });
+
+        CreateButton(_panelRoot.transform, "BtnExport", new Vector2(185f, -280f), new Vector2(340f, 48f), new Color(0.45f, 0.34f, 0.68f),
             "EXPORT CSV + HEATMAP PNG", () => EyeTrackingValidationSuite.Instance?.ExportValidationResultsToDisk());
     }
 
@@ -210,6 +243,8 @@ public class EyeTrackingLabUI : MonoBehaviour
             if (_visionBtnText != null) _visionBtnText.text = $"VISION: {eye.visionCorrection.ToString().ToUpper()}";
             if (_foveatedBtnText != null) _foveatedBtnText.text = $"FOVEATED RENDERING: {(eye.enableFoveatedRendering ? "ON" : "OFF")}";
             if (_gazeUiBtnText != null) _gazeUiBtnText.text = $"GAZE UI DWELL: {(eye.enableGazeUISelection ? "ON" : "OFF")}";
+            if (_simEyeBtnText != null) _simEyeBtnText.text = $"SIM EYE GAZE [F8]: {(eye.enableSimulatedEyeGaze ? "ON" : "OFF")}";
+            if (_headConeBtnText != null) _headConeBtnText.text = $"HEAD CONE ASSIST: {(eye.enableHeadGazeBallConeAssist ? $"ON ({eye.headGazeBallConeRadiusDeg:F1}°)" : "OFF")}";
         }
 
         if (val != null && _metricsText != null)

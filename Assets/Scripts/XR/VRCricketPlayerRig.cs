@@ -62,7 +62,11 @@ public class VRCricketPlayerRig : MonoBehaviour
 
     private void Start()
     {
-        RecenterAtCrease();
+        bool walkOutActive = PavilionWalkOutSequence.Instance != null && PavilionWalkOutSequence.Instance.IsWalkOutActive;
+        if (!walkOutActive)
+        {
+            RecenterAtCrease();
+        }
         EvaluateHmdVsSimulator();
         EnsureDesktopMonitorCamera();
 
@@ -80,8 +84,10 @@ public class VRCricketPlayerRig : MonoBehaviour
             EvaluateHmdVsSimulator();
         }
 
-        // Once the HMD reports its first real-world room-scale offset, snap the head cleanly inside the crease
-        if (!_recenteredOnFirstHmdPose && _xrOrigin != null && _xrOrigin.Camera != null &&
+        // Once the HMD reports its first real-world room-scale offset, snap cleanly inside the crease
+        // ONLY when not currently inside the Pavilion Dressing Room / Walk-Out sequence!
+        bool walkOutActive = PavilionWalkOutSequence.Instance != null && PavilionWalkOutSequence.Instance.IsWalkOutActive;
+        if (!walkOutActive && !_recenteredOnFirstHmdPose && _xrOrigin != null && _xrOrigin.Camera != null &&
             _xrOrigin.Camera.transform.localPosition.sqrMagnitude > 0.001f)
         {
             _recenteredOnFirstHmdPose = true;
@@ -100,6 +106,22 @@ public class VRCricketPlayerRig : MonoBehaviour
             _desktopMonitorCamera.enabled = !_desktopMonitorCamera.enabled;
         }
 #endif
+    }
+
+    private void LateUpdate()
+    {
+        // In PC Simulator mode (no physical HMD), prevent XR Interaction Simulator's [E]/[Q] keys
+        // from flying the batsman's camera into the sky or under the pitch.
+        if (lockBatsmanAtCrease && !IsXrLoaderOrHmdActive() && _xrOrigin != null && _xrOrigin.Camera != null)
+        {
+            Vector3 localPos = _xrOrigin.Camera.transform.localPosition;
+            float clampedY = Mathf.Clamp(localPos.y, -0.45f, 0.45f);
+            if (!Mathf.Approximately(localPos.y, clampedY))
+            {
+                localPos.y = clampedY;
+                _xrOrigin.Camera.transform.localPosition = localPos;
+            }
+        }
     }
 
     /// <summary>
@@ -205,6 +227,11 @@ public class VRCricketPlayerRig : MonoBehaviour
     [ContextMenu("Recenter At Batting Crease")]
     public void RecenterAtCrease()
     {
+        if (PavilionWalkOutSequence.Instance != null && PavilionWalkOutSequence.Instance.IsWalkOutActive)
+        {
+            return;
+        }
+
         float guardX = (stance == BatsmanStance.RightHanded) ? rightHandedGuardX : leftHandedGuardX;
         float guardZ = battingCreaseZ;
         if (poppingCreaseMarker != null)
