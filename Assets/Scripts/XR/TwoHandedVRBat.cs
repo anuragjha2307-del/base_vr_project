@@ -58,6 +58,7 @@ public class TwoHandedVRBat : MonoBehaviour
     private GameObject _bottomGloveLH;
     private Vector3 _prevSweetSpotWorldPos;
     private float _currentBatHeadSpeedMs;
+    private Vector3 _lastValidBladeForward = Vector3.forward;
 
     public bool IsHeld => _primaryInteractor != null || _stickyTopHand != null;
     public bool IsTwoHanded => (_primaryInteractor != null && _secondaryInteractor != null) ||
@@ -287,7 +288,7 @@ public class TwoHandedVRBat : MonoBehaviour
             }
             else
             {
-                Quaternion targetRot = _stickyTopHand.rotation * Quaternion.Euler(-ergonomicAttachPitch, 0f, 0f);
+                Quaternion targetRot = _stickyTopHand.rotation * Quaternion.Euler(ergonomicAttachPitch, 0f, 0f);
                 Vector3 attachOffset = primaryAttachTop != null ? primaryAttachTop.localPosition : new Vector3(0f, 0.80f, 0f);
                 Vector3 targetPos = _stickyTopHand.position - (targetRot * attachOffset);
                 DriveRigidbodyTowardTarget(targetPos, targetRot, Time.fixedDeltaTime);
@@ -300,14 +301,34 @@ public class TwoHandedVRBat : MonoBehaviour
         Vector3 span = topHand.position - bottomHand.position;
         if (span.sqrMagnitude < 0.0004f) return;
 
-        Vector3 handleUp = span.normalized;
-        Quaternion topBaseRot = topHand.rotation * Quaternion.Euler(-ergonomicAttachPitch, 0f, 0f);
-        Quaternion bottomBaseRot = bottomHand.rotation * Quaternion.Euler(-ergonomicAttachPitch, 0f, 0f);
-        // Blend blade face rotation smoothly between both hands for natural cover drives, cuts & flicks
-        Quaternion blendedBaseRot = Quaternion.Slerp(topBaseRot, bottomBaseRot, 0.45f);
-        Vector3 baseUp = blendedBaseRot * handleLocalAxis.normalized;
+        // Gimbal-safe two-handed rotation:
+        // Project the primary controller's forward vector onto the plane perpendicular to shaftDir
+        // so the flat willow face NEVER flips 180 deg during backlift or follow-through!
+        Vector3 shaftDir = span.normalized;
+        Quaternion topBaseRot = topHand.rotation * Quaternion.Euler(ergonomicAttachPitch, 0f, 0f);
+        Quaternion bottomBaseRot = bottomHand.rotation * Quaternion.Euler(ergonomicAttachPitch, 0f, 0f);
+        Quaternion blendedBaseRot = Quaternion.Slerp(topBaseRot, bottomBaseRot, 0.40f);
 
-        Quaternion targetRot = Quaternion.FromToRotation(baseUp, handleUp) * blendedBaseRot;
+        Vector3 desiredForward = Vector3.ProjectOnPlane(blendedBaseRot * Vector3.forward, shaftDir);
+        if (desiredForward.sqrMagnitude < 0.0025f)
+        {
+            desiredForward = Vector3.ProjectOnPlane(_lastValidBladeForward, shaftDir);
+        }
+        if (desiredForward.sqrMagnitude < 0.0025f)
+        {
+            desiredForward = Vector3.ProjectOnPlane(Vector3.forward, shaftDir);
+        }
+        desiredForward.Normalize();
+
+        // Guard against sudden 180-deg inversion relative to previous frame's blade forward
+        if (Vector3.Dot(desiredForward, _lastValidBladeForward) < -0.55f &&
+            Vector3.Dot(blendedBaseRot * Vector3.forward, _lastValidBladeForward) >= 0f)
+        {
+            desiredForward = -desiredForward;
+        }
+        _lastValidBladeForward = desiredForward;
+
+        Quaternion targetRot = Quaternion.LookRotation(desiredForward, shaftDir);
         Vector3 midHandPos = (topHand.position + bottomHand.position) * 0.5f;
 
         float midHandleY = 0.725f;
@@ -324,18 +345,32 @@ public class TwoHandedVRBat : MonoBehaviour
     {
         if (fixedDt <= 0f) return;
 
-        // Track live bat-head swing speed for subtle VR swing assist gating (> 3.5 m/s)
+        // Track live bat-head velocity & speed for subtle VR swing assist gating
         Vector3 currSweetSpotWorld = _rb.position + (_rb.rotation * sweetSpotLocalOffset);
+        float forwardVelZ = 0f;
         if (_prevSweetSpotWorldPos.sqrMagnitude > 0.0001f)
         {
-            _currentBatHeadSpeedMs = Vector3.Distance(currSweetSpotWorld, _prevSweetSpotWorldPos) / fixedDt;
+            Vector3 delta = currSweetSpotWorld - _prevSweetSpotWorldPos;
+            _currentBatHeadSpeedMs = delta.magnitude / fixedDt;
+            forwardVelZ = delta.z / fixedDt;
         }
         _prevSweetSpotWorldPos = currSweetSpotWorld;
 
-        // Subtle VR Swing Assist: active ONLY during active swings (> 3.5 m/s) for near-misses <= 14 cm
-        if (enableSubtleSwingAssist && _currentBatHeadSpeedMs > minAssistSwingSpeed)
+        // Subtle VR Swing Assist: ONLY active during forward swings (forwardVelZ > 0.5 m/s),
+        // completely disabled during backlift (forwardVelZ < 0), and rotation clamped to max +/-12 deg!
+        bool isEasy = CricketGameManager.Instance != null && CricketGameManager.Instance.IsEasyMode;
+        float activeMinSwingSpeed = isEasy ? 2.0f : minAssistSwingSpeed;
+        if (enableSubtleSwingAssist && _currentBatHeadSpeedMs > activeMinSwingSpeed && forwardVelZ > 0.5f)
         {
-            ApplySubtleSwingAssist(ref targetPos, ref targetRot);
+            Quaternion unassistedRot = targetRot;
+            ApplySubtleSwingAssist(ref targetPos, ref targetRot, isEasy);
+            targetRot = Quaternion.RotateTowards(unassistedRot, targetRot, 12.0f);
+        }
+
+        // Enforce shortest-arc quaternion hemisphere so Slerp never spins 180 deg
+        if (Quaternion.Dot(_rb.rotation, targetRot) < 0f)
+        {
+            targetRot = new Quaternion(-targetRot.x, -targetRot.y, -targetRot.z, -targetRot.w);
         }
 
         // Zero-jitter physics follow via MovePosition / MoveRotation (ContinuousDynamic + Interpolate)
@@ -346,14 +381,17 @@ public class TwoHandedVRBat : MonoBehaviour
         _rb.MoveRotation(nextRot);
     }
 
-    private void ApplySubtleSwingAssist(ref Vector3 targetPos, ref Quaternion targetRot)
+    private void ApplySubtleSwingAssist(ref Vector3 targetPos, ref Quaternion targetRot, bool isEasy)
     {
         BallPhysics[] balls = FindObjectsByType<BallPhysics>(FindObjectsSortMode.None);
         if (balls == null || balls.Length == 0) return;
 
+        float activeRadius = isEasy ? 0.30f : maxAssistRadius;
+        float activeLerp = isEasy ? 0.55f : assistLerpFactor;
+
         Vector3 sweetSpotTargetWorld = targetPos + (targetRot * sweetSpotLocalOffset);
         BallPhysics bestBall = null;
-        float bestDist = maxAssistRadius;
+        float bestDist = activeRadius;
 
         for (int i = 0; i < balls.Length; i++)
         {
@@ -373,12 +411,21 @@ public class TwoHandedVRBat : MonoBehaviour
 
         if (bestBall != null)
         {
-            // Gently align the sweet-spot plane with the ball's arrival height/position (Lerp 0.25)
+            // Gently align the sweet-spot plane with the ball's arrival height/position
             Vector3 desiredDelta = bestBall.Rb.position - sweetSpotTargetWorld;
             // Emphasize vertical & lateral alignment without warping depth excessively
             Vector3 clampedDelta = new Vector3(desiredDelta.x * 0.75f, desiredDelta.y, desiredDelta.z * 0.35f);
-            clampedDelta = Vector3.ClampMagnitude(clampedDelta, maxAssistRadius);
-            targetPos += clampedDelta * assistLerpFactor;
+            clampedDelta = Vector3.ClampMagnitude(clampedDelta, activeRadius);
+            targetPos += clampedDelta * activeLerp;
+
+            // Gently bias the flat blade face normal toward the bowler (+Z) during forward swing (clamped to +/-12 deg)
+            Vector3 currentUp = targetRot * Vector3.up;
+            Vector3 bowlerPlaneForward = Vector3.ProjectOnPlane(Vector3.forward, currentUp);
+            if (bowlerPlaneForward.sqrMagnitude > 0.01f)
+            {
+                Quaternion idealFaceRot = Quaternion.LookRotation(bowlerPlaneForward.normalized, currentUp);
+                targetRot = Quaternion.Slerp(targetRot, idealFaceRot, activeLerp * 0.45f);
+            }
         }
     }
 
@@ -530,7 +577,7 @@ public class TwoHandedVRBat : MonoBehaviour
             _stickyTopHand = dominantHand;
             _stickyBottomHand = null;
 
-            Quaternion targetRot = dominantHand.rotation * Quaternion.Euler(-ergonomicAttachPitch, 0f, 0f);
+            Quaternion targetRot = dominantHand.rotation * Quaternion.Euler(ergonomicAttachPitch, 0f, 0f);
             Vector3 attachOffset = primaryAttachTop != null ? primaryAttachTop.localPosition : new Vector3(0f, 0.80f, 0f);
             Vector3 targetPos = dominantHand.position - (targetRot * attachOffset);
             transform.SetPositionAndRotation(targetPos, targetRot);

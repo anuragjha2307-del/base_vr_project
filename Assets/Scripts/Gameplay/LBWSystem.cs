@@ -35,6 +35,9 @@ public class LBWSystem : MonoBehaviour
     public string lastImpactStatus = "NONE";
     public string lastWicketsStatus = "NONE";
     public bool lastDecisionWasOut = false;
+    public bool lastIsUmpiresCall = false;
+    public Vector3 lastStumpsTargetPoint;
+    private Vector3 _lastReleasePos = new Vector3(0.65f, 2.05f, 19.35f);
 
     private AudioSource _padAudioSource;
     private AudioClip _padThudClip;
@@ -118,6 +121,7 @@ public class LBWSystem : MonoBehaviour
         // STEP 1: Bat-First Exclusion
         if (tracker != null && tracker.touchedBat)
         {
+            NotifyDRSManagerSnapshot(false, true, false, impactPoint);
             RegisterNotOut("NOT OUT - INSIDE EDGE (BAT FIRST)");
             return;
         }
@@ -125,6 +129,7 @@ public class LBWSystem : MonoBehaviour
         // STEP 5: No-Ball & Free-Hit Exclusion
         if (tracker != null && (tracker.isNoBall || tracker.isFreeHit))
         {
+            NotifyDRSManagerSnapshot(false, false, true, impactPoint);
             RegisterNotOut(tracker.isFreeHit ? "NOT OUT - FREE HIT" : "NOT OUT - NO BALL");
             return;
         }
@@ -171,17 +176,20 @@ public class LBWSystem : MonoBehaviour
         }
 
         // STEP 4: Wickets Hitting Prediction (Virtual Projectile Trajectory to StumpsHitbox)
-        bool hitsWickets = PredictWicketsHit(impactPoint, preImpactVelocity, out string missReason);
-        lastWicketsStatus = hitsWickets ? "HITTING" : missReason;
+        bool hitsWickets = PredictWicketsHit(impactPoint, preImpactVelocity, out string missReason, out bool umpiresCall);
+        lastIsUmpiresCall = umpiresCall;
+        lastWicketsStatus = hitsWickets ? (umpiresCall ? "UMPIRE'S CALL" : "HITTING") : missReason;
 
         if (!hitsWickets)
         {
+            NotifyDRSManagerSnapshot(false, false, false, lastStumpsTargetPoint);
             RegisterNotOut($"NOT OUT - {missReason}");
             return;
         }
 
         // ALL 5 MCC LBW CONDITIONS MET -> OUT! LBW
         lastDecisionWasOut = true;
+        NotifyDRSManagerSnapshot(true, false, false, lastStumpsTargetPoint);
         if (tracker != null) tracker.ForceHandledByKeeper();
 
         if (_padAudioSource != null && _howzatAppealClip != null)
@@ -201,9 +209,11 @@ public class LBWSystem : MonoBehaviour
         }
     }
 
-    private bool PredictWicketsHit(Vector3 startPos, Vector3 vel, out string missReason)
+    private bool PredictWicketsHit(Vector3 startPos, Vector3 vel, out string missReason, out bool isUmpiresCall)
     {
         missReason = "MISSING STUMPS";
+        isUmpiresCall = false;
+        lastStumpsTargetPoint = new Vector3(startPos.x, Mathf.Clamp(startPos.y, 0.1f, stumpHeight), stumpsZ);
         if (vel.z >= -0.5f) return false; // Ball not heading toward stumps (-Z)
 
         Vector3 simPos = startPos;
@@ -222,12 +232,15 @@ public class LBWSystem : MonoBehaviour
             {
                 float frac = Mathf.InverseLerp(prevPos.z, simPos.z, stumpsZ);
                 Vector3 atStumps = Vector3.Lerp(prevPos, simPos, frac);
+                lastStumpsTargetPoint = atStumps;
 
                 float maxHitX = stumpHalfWidth + ballRadius * 0.85f;
                 float maxHitY = stumpHeight + ballRadius * 0.65f;
 
                 if (Mathf.Abs(atStumps.x) <= maxHitX && atStumps.y >= 0.0f && atStumps.y <= maxHitY)
                 {
+                    // Umpire's Call when ball clips < 50% of outer stump width or top of bails
+                    isUmpiresCall = Mathf.Abs(atStumps.x) > stumpHalfWidth || atStumps.y > stumpHeight;
                     return true;
                 }
 
@@ -243,6 +256,23 @@ public class LBWSystem : MonoBehaviour
             }
         }
         return false;
+    }
+
+    private void NotifyDRSManagerSnapshot(bool onFieldOut, bool batFirst, bool isNoBall, Vector3 stumpsTarget)
+    {
+        if (ThirdUmpireDRSManager.Instance == null) return;
+        ThirdUmpireDRSManager.Instance.NotifyLBWEvent(
+            _lastReleasePos,
+            hasRecordedPitch ? lastPitchPoint : lastImpactPoint,
+            lastImpactPoint,
+            stumpsTarget,
+            onFieldOut,
+            batFirst,
+            isNoBall,
+            lastPitchingStatus,
+            lastImpactStatus,
+            lastWicketsStatus,
+            lastIsUmpiresCall);
     }
 
     private bool WasBatShotOffered()

@@ -127,8 +127,10 @@ public class BowlerController : MonoBehaviour
 
         while (true)
         {
-            // Never start next ball while batsman is walking out from pavilion, keeper is returning ball, or fielders are jogging
+            // Never start next ball while batsman is walking out, match finished/simulating, DRS active, keeper returning, or fielders jogging
             while ((PavilionWalkOutSequence.Instance != null && PavilionWalkOutSequence.Instance.IsWalkOutActive) ||
+                   (MatchModeManager.Instance != null && (MatchModeManager.Instance.IsMatchFinished || MatchModeManager.Instance.IsSimulatingInnings)) ||
+                   (ThirdUmpireDRSManager.Instance != null && ThirdUmpireDRSManager.Instance.isDRSReviewActive) ||
                    (WicketKeeperController.Instance != null && WicketKeeperController.Instance.IsReturningBallToBowler) ||
                    (FieldingManager.Instance != null && !FieldingManager.Instance.AreAllFieldersSet()))
             {
@@ -218,7 +220,13 @@ public class BowlerController : MonoBehaviour
     public void StartDelivery()
     {
         if (_isBowling) return;
+        if (MatchModeManager.Instance != null && (MatchModeManager.Instance.IsMatchFinished || MatchModeManager.Instance.IsSimulatingInnings)) return;
         if (WicketKeeperController.Instance != null && WicketKeeperController.Instance.IsReturningBallToBowler) return;
+
+        if (ThirdUmpireDRSManager.Instance != null)
+        {
+            ThirdUmpireDRSManager.Instance.ForceCloseDRSOverlay();
+        }
 
         _isBowling = true;
         if (CrowdAudioManager.Instance != null)

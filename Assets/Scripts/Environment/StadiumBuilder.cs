@@ -481,7 +481,7 @@ public class StadiumBuilder : MonoBehaviour
             Renderer r = strip.GetComponent<Renderer>();
             r.sharedMaterial = clayMat;
             r.shadowCastingMode = ShadowCastingMode.Off;
-            Destroy(strip.GetComponent<Collider>());
+            SafeDestroy(strip.GetComponent<Collider>());
         }
     }
 
@@ -584,7 +584,7 @@ public class StadiumBuilder : MonoBehaviour
         face.transform.SetParent(screen.transform, false);
         face.transform.localScale = new Vector3(16.0f, 8.0f, 0.45f);
         face.GetComponent<Renderer>().sharedMaterial = faceMat;
-        Destroy(face.GetComponent<Collider>());
+        SafeDestroy(face.GetComponent<Collider>());
 
         // Clean thin architectural frame border
         GameObject topCap = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -593,7 +593,7 @@ public class StadiumBuilder : MonoBehaviour
         topCap.transform.localPosition = new Vector3(0f, 4.12f, 0f);
         topCap.transform.localScale = new Vector3(16.3f, 0.25f, 0.55f);
         topCap.GetComponent<Renderer>().sharedMaterial = frameMat;
-        Destroy(topCap.GetComponent<Collider>());
+        SafeDestroy(topCap.GetComponent<Collider>());
     }
 
     private void BuildTwoTierBowlAndRoof(
@@ -679,7 +679,7 @@ public class StadiumBuilder : MonoBehaviour
             extWall.transform.rotation = segmentRot;
             extWall.transform.localScale = new Vector3(17.8f, 21.2f, 0.9f);
             extWall.GetComponent<Renderer>().sharedMaterial = isWhiteFacadeBay ? smoothWhiteFacadeMat : wankhedeWallMat;
-            Destroy(extWall.GetComponent<Collider>());
+            SafeDestroy(extWall.GetComponent<Collider>());
 
             // Structural vertical concrete exterior buttresses every 2 bays (outside the louver wall)
             if (i % 2 == 0 && !isWhiteFacadeBay)
@@ -693,7 +693,7 @@ public class StadiumBuilder : MonoBehaviour
                 buttress.transform.rotation = segmentRot;
                 buttress.transform.localScale = new Vector3(2.4f, 20.4f, 2.2f);
                 buttress.GetComponent<Renderer>().sharedMaterial = buttressMat;
-                Destroy(buttress.GetComponent<Collider>());
+                SafeDestroy(buttress.GetComponent<Collider>());
             }
 
             if (!isPavilionBay && !isSquarePavilionBay)
@@ -708,7 +708,7 @@ public class StadiumBuilder : MonoBehaviour
                 fascia.transform.rotation = segmentRot;
                 fascia.transform.localScale = new Vector3(15.2f, 2.35f, 0.5f);
                 fascia.GetComponent<Renderer>().sharedMaterial = fasciaBannerMat;
-                Destroy(fascia.GetComponent<Collider>());
+                SafeDestroy(fascia.GetComponent<Collider>());
 
                 // 4. Modular Upper Tier Concrete Bleacher + 3D Glossy Blue Bucket Seats + Staircase + Glass Guardrails
                 Vector3 upperFrontPos = new Vector3(sinA * 75.8f, 12.5f, PitchCenterZ + cosA * 75.8f);
@@ -727,7 +727,7 @@ public class StadiumBuilder : MonoBehaviour
             extSpine.transform.rotation = segmentRot;
             extSpine.transform.localScale = new Vector3(0.45f, 25.0f, 0.55f);
             extSpine.GetComponent<Renderer>().sharedMaterial = steelMat;
-            Destroy(extSpine.GetComponent<Collider>());
+            SafeDestroy(extSpine.GetComponent<Collider>());
 
             // Top & bottom chords of radial cantilevered steel truss rib arching inward over the bowl
             Vector3 topChordPos = new Vector3(sinA * 81.8f, stadiumRoofHeight + 0.55f, PitchCenterZ + cosA * 81.8f);
@@ -739,7 +739,7 @@ public class StadiumBuilder : MonoBehaviour
             topChord.transform.rotation = segmentRot * Quaternion.Euler(4f, 0f, 0f);
             topChord.transform.localScale = new Vector3(0.38f, 0.35f, 21.6f);
             topChord.GetComponent<Renderer>().sharedMaterial = steelMat;
-            Destroy(topChord.GetComponent<Collider>());
+            SafeDestroy(topChord.GetComponent<Collider>());
 
             Vector3 botChordPos = new Vector3(sinA * 81.8f, stadiumRoofHeight - 0.55f, PitchCenterZ + cosA * 81.8f);
             GameObject botChord = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -750,7 +750,7 @@ public class StadiumBuilder : MonoBehaviour
             botChord.transform.rotation = segmentRot * Quaternion.Euler(4f, 0f, 0f);
             botChord.transform.localScale = new Vector3(0.32f, 0.30f, 21.4f);
             botChord.GetComponent<Renderer>().sharedMaterial = steelMat;
-            Destroy(botChord.GetComponent<Collider>());
+            SafeDestroy(botChord.GetComponent<Collider>());
 
             // Open-grid concentric metallic steel purlin rings (4 airy rings letting blue sky & sunlight through)
             float[] purlinRadii = { 73.5f, 79.5f, 85.5f, 91.2f };
@@ -768,7 +768,7 @@ public class StadiumBuilder : MonoBehaviour
                 purlin.transform.rotation = segmentRot;
                 purlin.transform.localScale = new Vector3(chordLen, 0.28f, 0.32f);
                 purlin.GetComponent<Renderer>().sharedMaterial = steelMat;
-                Destroy(purlin.GetComponent<Collider>());
+                SafeDestroy(purlin.GetComponent<Collider>());
             }
 
             // Iconic Wankhede Red-and-White inner roof fascia panels along the inner lip
@@ -781,7 +781,75 @@ public class StadiumBuilder : MonoBehaviour
             lip.transform.rotation = segmentRot;
             lip.transform.localScale = new Vector3(14.3f, 0.72f, 0.35f);
             lip.GetComponent<Renderer>().sharedMaterial = (i % 2 == 0) ? redFasciaMat : roofMat;
-            Destroy(lip.GetComponent<Collider>());
+            SafeDestroy(lip.GetComponent<Collider>());
+        }
+
+        CombineStaticChildrenByMaterial(standsRoot);
+    }
+
+    private static void CombineStaticChildrenByMaterial(GameObject root)
+    {
+        if (root == null) return;
+
+        var byMaterial = new Dictionary<Material, List<CombineInstance>>();
+        var receiveShadowsMap = new Dictionary<Material, bool>();
+        var toDisable = new List<MeshRenderer>();
+
+        MeshFilter[] filters = root.GetComponentsInChildren<MeshFilter>(false);
+        Matrix4x4 rootWorldToLocal = root.transform.worldToLocalMatrix;
+
+        for (int i = 0; i < filters.Length; i++)
+        {
+            MeshFilter mf = filters[i];
+            if (mf == null || !mf.gameObject.isStatic || mf.sharedMesh == null) continue;
+            MeshRenderer mr = mf.GetComponent<MeshRenderer>();
+            if (mr == null || mr.sharedMaterial == null) continue;
+
+            Material mat = mr.sharedMaterial;
+            if (!byMaterial.TryGetValue(mat, out List<CombineInstance> list))
+            {
+                list = new List<CombineInstance>();
+                byMaterial[mat] = list;
+                receiveShadowsMap[mat] = mr.receiveShadows;
+            }
+
+            list.Add(new CombineInstance
+            {
+                mesh = mf.sharedMesh,
+                transform = rootWorldToLocal * mf.transform.localToWorldMatrix
+            });
+            toDisable.Add(mr);
+        }
+
+        foreach (var kvp in byMaterial)
+        {
+            Material mat = kvp.Key;
+            List<CombineInstance> instances = kvp.Value;
+            if (instances.Count <= 1) continue;
+
+            int totalVerts = 0;
+            for (int i = 0; i < instances.Count; i++)
+                totalVerts += instances[i].mesh.vertexCount;
+
+            Mesh combined = new Mesh();
+            combined.name = $"Combined_{mat.name}";
+            combined.indexFormat = totalVerts > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16;
+            combined.CombineMeshes(instances.ToArray(), true, true, false);
+            combined.RecalculateBounds();
+
+            GameObject batchObj = new GameObject($"StaticBatch_{mat.name}");
+            batchObj.transform.SetParent(root.transform, false);
+            batchObj.isStatic = true;
+            batchObj.AddComponent<MeshFilter>().sharedMesh = combined;
+            MeshRenderer batchMr = batchObj.AddComponent<MeshRenderer>();
+            batchMr.sharedMaterial = mat;
+            batchMr.shadowCastingMode = ShadowCastingMode.Off;
+            batchMr.receiveShadows = receiveShadowsMap[mat];
+        }
+
+        for (int i = 0; i < toDisable.Count; i++)
+        {
+            if (toDisable[i] != null) toDisable[i].enabled = false;
         }
     }
 
@@ -822,7 +890,7 @@ public class StadiumBuilder : MonoBehaviour
         shell.transform.SetParent(pavRoot.transform, false);
         shell.transform.localScale = new Vector3(34.0f, 11.4f, 9.5f);
         shell.GetComponent<Renderer>().sharedMaterial = concreteMat;
-        Destroy(shell.GetComponent<Collider>());
+        SafeDestroy(shell.GetComponent<Collider>());
 
         // Recessed multi-story dark reflective glass facade
         GameObject glass = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -831,7 +899,7 @@ public class StadiumBuilder : MonoBehaviour
         glass.transform.localPosition = new Vector3(0f, -0.1f, -4.65f);
         glass.transform.localScale = new Vector3(28.5f, 9.2f, 0.4f);
         glass.GetComponent<Renderer>().sharedMaterial = glassMat;
-        Destroy(glass.GetComponent<Collider>());
+        SafeDestroy(glass.GetComponent<Collider>());
 
         // Horizontal floor slabs (3-story glass mullion grid)
         for (int f = -1; f <= 1; f++)
@@ -842,7 +910,7 @@ public class StadiumBuilder : MonoBehaviour
             slab.transform.localPosition = new Vector3(0f, f * 3.0f, -4.88f);
             slab.transform.localScale = new Vector3(28.8f, 0.28f, 0.22f);
             slab.GetComponent<Renderer>().sharedMaterial = frameMat;
-            Destroy(slab.GetComponent<Collider>());
+            SafeDestroy(slab.GetComponent<Collider>());
         }
 
         // Vertical steel window mullions
@@ -854,7 +922,7 @@ public class StadiumBuilder : MonoBehaviour
             mullion.transform.localPosition = new Vector3(m * 3.5f, -0.1f, -4.88f);
             mullion.transform.localScale = new Vector3(0.18f, 9.2f, 0.20f);
             mullion.GetComponent<Renderer>().sharedMaterial = frameMat;
-            Destroy(mullion.GetComponent<Collider>());
+            SafeDestroy(mullion.GetComponent<Collider>());
         }
     }
 
@@ -1132,7 +1200,7 @@ public class StadiumBuilder : MonoBehaviour
                 helmet.transform.localPosition = new Vector3(rackX - 0.22f + h * 0.44f, 1.68f, 6.2f);
                 helmet.transform.localScale = new Vector3(0.28f, 0.26f, 0.30f);
                 helmet.GetComponent<Renderer>().sharedMaterial = teamMat;
-                Destroy(helmet.GetComponent<Collider>());
+                SafeDestroy(helmet.GetComponent<Collider>());
             }
 
             // Drinks Cooler Barrel at outer end of dugout
@@ -1143,7 +1211,7 @@ public class StadiumBuilder : MonoBehaviour
             cooler.transform.localPosition = new Vector3(coolerX, 0.84f, 6.55f);
             cooler.transform.localScale = new Vector3(0.55f, 0.42f, 0.55f);
             cooler.GetComponent<Renderer>().sharedMaterial = coolerMat;
-            Destroy(cooler.GetComponent<Collider>());
+            SafeDestroy(cooler.GetComponent<Collider>());
             CreatePavilionBox(pavRoot.transform, $"Drinks_CoolerLid_{d}", new Vector3(coolerX, 1.28f, 6.55f), new Vector3(0.58f, 0.08f, 0.58f), whiteConcreteMat);
         }
 
@@ -1205,7 +1273,7 @@ public class StadiumBuilder : MonoBehaviour
         antiGlareGlass.transform.localRotation = Quaternion.Euler(-10f, 0f, 0f);
         antiGlareGlass.transform.localScale = new Vector3(pavWidth - 1.6f, 4.45f, 0.14f);
         antiGlareGlass.GetComponent<Renderer>().sharedMaterial = antiGlareGlassMat;
-        Destroy(antiGlareGlass.GetComponent<Collider>());
+        SafeDestroy(antiGlareGlass.GetComponent<Collider>());
 
         CreatePavilionBox(pavRoot.transform, "Floor2_BalconyGlassRail", new Vector3(0f, f2Y + 0.78f, 8.62f), new Vector3(pavWidth + 0.9f, 1.15f, 0.08f), railingGlassMat);
         CreatePavilionBox(pavRoot.transform, "Floor2_BalconyTopBar", new Vector3(0f, f2Y + 1.36f, 8.62f), new Vector3(pavWidth + 0.95f, 0.08f, 0.10f), frameMat);
@@ -1245,7 +1313,7 @@ public class StadiumBuilder : MonoBehaviour
         head.transform.localPosition = new Vector3(0f, 0.80f, 0.02f);
         head.transform.localScale = new Vector3(0.22f, 0.25f, 0.22f);
         head.GetComponent<Renderer>().sharedMaterial = skinMat;
-        Destroy(head.GetComponent<Collider>());
+        SafeDestroy(head.GetComponent<Collider>());
 
         float armY = cheering ? 0.82f : 0.46f;
         CreatePavilionBox(root.transform, "LeftArm", new Vector3(-0.24f, armY, 0.06f), new Vector3(0.11f, 0.38f, 0.11f), jerseyMat);
@@ -1272,7 +1340,14 @@ public class StadiumBuilder : MonoBehaviour
         obj.transform.localPosition = localPos;
         obj.transform.localScale = localScale;
         obj.GetComponent<Renderer>().sharedMaterial = mat;
-        Destroy(obj.GetComponent<Collider>());
+        SafeDestroy(obj.GetComponent<Collider>());
+    }
+
+    private static void SafeDestroy(UnityEngine.Object obj)
+    {
+        if (obj == null) return;
+        if (Application.isPlaying) Destroy(obj);
+        else DestroyImmediate(obj);
     }
 
     private static Material CreateTransparentGlassMaterial(string matName, Color col)
@@ -1321,7 +1396,7 @@ public class StadiumBuilder : MonoBehaviour
         frame.transform.SetParent(jumbotron.transform, false);
         frame.transform.localScale = new Vector3(22f, 11f, 1.2f);
         frame.GetComponent<Renderer>().sharedMaterial = frameMat;
-        Destroy(frame.GetComponent<Collider>());
+        SafeDestroy(frame.GetComponent<Collider>());
 
         GameObject screen = GameObject.CreatePrimitive(PrimitiveType.Quad);
         screen.name = "Screen_Face";
@@ -1330,7 +1405,7 @@ public class StadiumBuilder : MonoBehaviour
         screen.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
         screen.transform.localScale = new Vector3(20f, 9.5f, 1f);
         screen.GetComponent<Renderer>().sharedMaterial = displayMat;
-        Destroy(screen.GetComponent<Collider>());
+        SafeDestroy(screen.GetComponent<Collider>());
     }
 
     /// <summary>
@@ -1372,7 +1447,7 @@ public class StadiumBuilder : MonoBehaviour
             pylon.transform.position = new Vector3(basePos.x, towerHeight * 0.5f, basePos.z);
             pylon.transform.localScale = new Vector3(1.5f, towerHeight * 0.5f, 1.5f);
             pylon.GetComponent<Renderer>().sharedMaterial = whiteLatticeMat;
-            Destroy(pylon.GetComponent<Collider>());
+            SafeDestroy(pylon.GetComponent<Collider>());
 
             // LED Head Bank Frame
             GameObject head = new GameObject("Head_Frame");
@@ -1384,7 +1459,7 @@ public class StadiumBuilder : MonoBehaviour
             chassis.transform.SetParent(head.transform, false);
             chassis.transform.localScale = new Vector3(10.5f, 5.8f, 0.7f);
             chassis.GetComponent<Renderer>().sharedMaterial = frameMat;
-            Destroy(chassis.GetComponent<Collider>());
+            SafeDestroy(chassis.GetComponent<Collider>());
 
             GameObject lampFace = GameObject.CreatePrimitive(PrimitiveType.Quad);
             lampFace.name = "LampBacking_Dark";
@@ -1393,7 +1468,7 @@ public class StadiumBuilder : MonoBehaviour
             lampFace.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
             lampFace.transform.localScale = new Vector3(9.9f, 5.3f, 1f);
             lampFace.GetComponent<Renderer>().sharedMaterial = frameMat;
-            Destroy(lampFace.GetComponent<Collider>());
+            SafeDestroy(lampFace.GetComponent<Collider>());
 
             // FRONT-FACING 6x4 grid of blindingly bright white LED lamp cells (HDR unlit emissive).
             // NOTE: Unity Quads face -Z, so cells are rotated 180 deg to face the pitch (+Z); previously they were back-face culled = dark panels!
@@ -1415,7 +1490,7 @@ public class StadiumBuilder : MonoBehaviour
                     cr.sharedMaterial = cellMat;
                     cr.shadowCastingMode = ShadowCastingMode.Off;
                     cr.receiveShadows = false;
-                    Destroy(cell.GetComponent<Collider>());
+                    SafeDestroy(cell.GetComponent<Collider>());
                 }
             }
 

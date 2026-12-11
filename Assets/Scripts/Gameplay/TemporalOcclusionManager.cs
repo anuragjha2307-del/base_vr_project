@@ -100,6 +100,7 @@ public class TemporalOcclusionManager : MonoBehaviour
     private float _occlusionStartTime;
     private bool _awaitingPrediction;
     private bool _trialGradedThisBall;
+    private bool _ballHitByBatThisDelivery;
     private bool _isOccluded;
     private Coroutine _occlusionCoroutine;
     private Coroutine _replayCoroutine;
@@ -224,6 +225,7 @@ public class TemporalOcclusionManager : MonoBehaviour
     /// </summary>
     public void NotifyRunUpStarted(float estimatedTimeToRelease)
     {
+        _ballHitByBatThisDelivery = false;
         if (trainingMode == TrainingMode.Off) return;
         _recordedBallPath.Clear();
         _awaitingPrediction = false;
@@ -244,6 +246,7 @@ public class TemporalOcclusionManager : MonoBehaviour
         _currentActualLength = length;
         _currentActualLine = line;
         _trialGradedThisBall = false;
+        _ballHitByBatThisDelivery = false;
         _occlusionStartTime = Time.unscaledTime;
 
         if (trainingMode == TrainingMode.Off) return;
@@ -487,8 +490,31 @@ public class TemporalOcclusionManager : MonoBehaviour
         TriggerOcclusion();
     }
 
+    /// <summary>
+    /// Guarantees Temporal Occlusion cancels immediately and never hides the cricket ball after bat contact.
+    /// </summary>
+    public void NotifyBatHit(GameObject ballObj)
+    {
+        _ballHitByBatThisDelivery = true;
+        if (_occlusionCoroutine != null)
+        {
+            StopCoroutine(_occlusionCoroutine);
+            _occlusionCoroutine = null;
+        }
+
+        SetOcclusionActive(false);
+
+        if (ballObj != null)
+        {
+            ballObj.SetActive(true);
+            Renderer r = ballObj.GetComponent<Renderer>();
+            if (r != null) r.enabled = true;
+        }
+    }
+
     private void TriggerOcclusion()
     {
+        if (_ballHitByBatThisDelivery) return;
         _occlusionStartTime = Time.unscaledTime;
         _awaitingPrediction = trainingMode == TrainingMode.PerceptionOnly;
         SetOcclusionActive(true);
@@ -508,6 +534,8 @@ public class TemporalOcclusionManager : MonoBehaviour
 
     private void SetOcclusionActive(bool active)
     {
+        if (active && _ballHitByBatThisDelivery) return;
+
         _isOccluded = active;
 
         if (fullScreenBlackout)
@@ -519,8 +547,11 @@ public class TemporalOcclusionManager : MonoBehaviour
         {
             Renderer r = _activeBall.GetComponent<Renderer>();
             if (r != null) r.enabled = !active;
-            TrailRenderer tr = _activeBall.GetComponent<TrailRenderer>();
-            if (tr != null) tr.enabled = !active;
+            if (active)
+            {
+                TrailRenderer tr = _activeBall.GetComponent<TrailRenderer>();
+                if (tr != null) tr.enabled = false;
+            }
         }
     }
 

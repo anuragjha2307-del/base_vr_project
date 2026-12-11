@@ -21,7 +21,18 @@ public class CricketGameManager : MonoBehaviour
         OffSpin
     }
 
+    public enum DifficultyMode
+    {
+        Easy,
+        Hard
+    }
+
     public static CricketGameManager Instance { get; private set; }
+
+    [Header("Global Match Difficulty")]
+    public DifficultyMode difficultyMode = DifficultyMode.Easy;
+    public bool IsEasyMode => difficultyMode == DifficultyMode.Easy;
+    public event Action<DifficultyMode> OnDifficultyChanged;
 
     [Header("Match Scoreboard State")]
     public int runs = 0;
@@ -71,6 +82,8 @@ public class CricketGameManager : MonoBehaviour
             return;
         }
         Instance = this;
+        int savedDiff = PlayerPrefs.GetInt("VRCricket_DifficultyMode", (int)DifficultyMode.Easy);
+        difficultyMode = (DifficultyMode)Mathf.Clamp(savedDiff, 0, 1);
 
         _stadiumAudio = GetComponent<AudioSource>();
         if (_stadiumAudio == null)
@@ -140,6 +153,25 @@ public class CricketGameManager : MonoBehaviour
 
     public void BowlNextBall()
     {
+        if (MatchModeManager.Instance != null &&
+            (MatchModeManager.Instance.IsMatchFinished || MatchModeManager.Instance.IsSimulatingInnings))
+        {
+            return;
+        }
+        if (ThirdUmpireDRSManager.Instance != null)
+        {
+            ThirdUmpireDRSManager.Instance.ForceCloseDRSOverlay();
+        }
+        if (!string.IsNullOrEmpty(lastOutcomeBanner) &&
+            (lastOutcomeBanner.Contains("DRS") || lastOutcomeBanner.Contains("LBW")))
+        {
+            lastOutcomeBanner = "BOWLING NEXT BALL...";
+            NotifyScoreChanged();
+        }
+        if (MatchHighlightManager.Instance != null)
+        {
+            MatchHighlightManager.Instance.SkipReplayIfPlaying();
+        }
         RefreshReferences();
         if (bowlerController != null && !bowlerController.IsBowling)
         {
@@ -175,6 +207,25 @@ public class CricketGameManager : MonoBehaviour
         if (idx < 0) idx = SpeedOptionsKmh.Length - 2; // Default near 140
         idx = Mathf.Clamp(idx + direction, 0, SpeedOptionsKmh.Length - 1);
         SetDeliverySpeed(SpeedOptionsKmh[idx]);
+    }
+
+    public void ToggleDifficulty()
+    {
+        SetDifficulty(difficultyMode == DifficultyMode.Easy ? DifficultyMode.Hard : DifficultyMode.Easy);
+    }
+
+    public void SetDifficulty(DifficultyMode mode)
+    {
+        difficultyMode = mode;
+        PlayerPrefs.SetInt("VRCricket_DifficultyMode", (int)mode);
+        PlayerPrefs.Save();
+
+        lastOutcomeBanner = mode == DifficultyMode.Easy
+            ? "DIFFICULTY: EASY (NEWBIE MODE)"
+            : "DIFFICULTY: HARD (PRO MODE)";
+
+        OnDifficultyChanged?.Invoke(difficultyMode);
+        NotifyScoreChanged();
     }
 
     public void CycleDeliveryPreset()
@@ -368,6 +419,10 @@ public class CricketGameManager : MonoBehaviour
             else if (scoredRuns == 0 && isLegalDelivery && ballSpawner != null && ballSpawner.deliveryLength == BallSpawner.DeliveryLength.Yorker)
                 CommentaryManager.Instance.OnYorker();
         }
+        if (scoredRuns >= 4 && MatchHighlightManager.Instance != null)
+        {
+            MatchHighlightManager.Instance.TriggerBoundaryHighlight(scoredRuns, exitSpeedKmh, distanceM);
+        }
         if (scoredRuns >= 6 && StadiumPyroAndLightShow.Instance != null)
         {
             StadiumPyroAndLightShow.Instance.OnSix();
@@ -377,22 +432,32 @@ public class CricketGameManager : MonoBehaviour
         {
             BowlerAIAgent.Instance.RecordBallOutcome(scoredRuns, false, banner);
         }
-        if (WalkInPlaceLocomotion.Instance != null)
-        {
-            WalkInPlaceLocomotion.Instance.NotifyBallOutcomeFinalized();
-        }
         if (MatchTelemetryLogger.Instance != null)
         {
             MatchTelemetryLogger.Instance.NotifyBallFinalized(banner);
         }
 
         OnBallOutcome?.Invoke(banner, scoredRuns);
+        if (MatchModeManager.Instance != null)
+        {
+            MatchModeManager.Instance.OnDeliveryCompleted(scoredRuns, false, isLegalDelivery, exitSpeedKmh);
+        }
         NotifyScoreChanged();
     }
 
     public void RegisterWicket(string dismissalReason = "BOWLED!")
     {
         if (!_ballInPlay) return;
+
+        string upperReason = (dismissalReason ?? "").ToUpperInvariant();
+        if (MatchModeManager.Instance != null &&
+            MatchModeManager.Instance.nextDeliveryIsFreeHit &&
+            !upperReason.Contains("RUN OUT"))
+        {
+            RegisterRuns(0, "FREE HIT! NOT OUT!", 0f, 0f, true);
+            return;
+        }
+
         _ballInPlay = false;
 
         wickets++;
@@ -403,7 +468,11 @@ public class CricketGameManager : MonoBehaviour
         {
             CrowdAudioManager.Instance.OnWicket();
         }
-        if (WicketHighlightRecorder.Instance != null)
+        if (MatchHighlightManager.Instance != null)
+        {
+            MatchHighlightManager.Instance.TriggerWicketHighlight(dismissalReason, lastBallSpeedKmh);
+        }
+        else if (WicketHighlightRecorder.Instance != null)
         {
             WicketHighlightRecorder.Instance.TriggerWicketHighlight(dismissalReason);
         }
@@ -434,16 +503,16 @@ public class CricketGameManager : MonoBehaviour
         {
             BowlerAIAgent.Instance.RecordBallOutcome(0, true, lastOutcomeBanner);
         }
-        if (WalkInPlaceLocomotion.Instance != null)
-        {
-            WalkInPlaceLocomotion.Instance.NotifyBallOutcomeFinalized();
-        }
         if (MatchTelemetryLogger.Instance != null)
         {
             MatchTelemetryLogger.Instance.NotifyBallFinalized(lastOutcomeBanner);
         }
 
         OnBallOutcome?.Invoke(lastOutcomeBanner, 0);
+        if (MatchModeManager.Instance != null)
+        {
+            MatchModeManager.Instance.OnDeliveryCompleted(0, true, true, 0f);
+        }
         NotifyScoreChanged();
     }
 
@@ -471,6 +540,16 @@ public class CricketGameManager : MonoBehaviour
 
     public void ResetMatch()
     {
+        if (MatchModeManager.Instance != null && MatchModeManager.Instance.IsMatchMode)
+        {
+            MatchModeManager.Instance.RestartMatch();
+            return;
+        }
+        ResetScoreForNewMatch();
+    }
+
+    public void ResetScoreForNewMatch()
+    {
         runs = 0;
         wickets = 0;
         ballsBowled = 0;
@@ -485,7 +564,7 @@ public class CricketGameManager : MonoBehaviour
         NotifyScoreChanged();
     }
 
-    private void NotifyScoreChanged()
+    public void NotifyScoreChanged()
     {
         OnScoreChanged?.Invoke();
     }

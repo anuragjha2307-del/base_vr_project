@@ -48,6 +48,9 @@ public static class CricketBatVisualBuilder
 
         GameObject visualsRoot = new GameObject("Bat_RealVisuals");
         visualsRoot.transform.SetParent(batRoot, false);
+        // Flip 180 deg around local Y-axis (shaft axis) so +Z = Flat Willow Hitting Face (bowler-facing)
+        // and -Z = Raised V-Shaped Spine with Stickers (keeper-facing)
+        visualsRoot.transform.localEulerAngles = new Vector3(0f, 180f, 0f);
 
         // 1. Sculpted English Willow Blade
         GameObject bladeVisual = new GameObject("WillowBlade_Mesh");

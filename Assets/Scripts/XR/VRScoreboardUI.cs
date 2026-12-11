@@ -21,8 +21,24 @@ public class VRScoreboardUI : MonoBehaviour
     private Text _fieldingPresetBtnText;
     private Text _dayNightBtnText;
     private Text _commentaryBtnText;
+    private Text _difficultyBtnText;
+    private Image _difficultyBtnImg;
+    private Text _gameModeBtnText;
+    private Text _drsReviewBtnText;
+    private Image _drsReviewBtnImg;
     private Image _fastBowlerBtnImg;
     private Image _spinBowlerBtnImg;
+    private GameObject _jumboDrsPanel;
+    private Text _jumboDrsStepText;
+    private Text _jumboDrsPitchBar;
+    private Text _jumboDrsImpactBar;
+    private Text _jumboDrsWicketsBar;
+    private Text _jumboDrsVerdictText;
+    private Text _jumboDrsUltraEdgeText;
+    private GameObject _jumboFinalePanel;
+    private Text _jumboFinaleTitleText;
+    private Text _jumboFinaleScoreText;
+    private Text _jumboFinaleStatsText;
     private Text _speedMeterValueText;
     private Text _speedMeterTierText;
     private Image _speedMeterBarFill;
@@ -64,6 +80,15 @@ public class VRScoreboardUI : MonoBehaviour
             CommentaryManager.Instance.OnLanguageChanged += OnCommentaryLanguageChanged;
             CommentaryManager.Instance.OnCommentaryLineSpoken += OnCommentarySpoken;
         }
+        if (ThirdUmpireDRSManager.Instance != null)
+        {
+            ThirdUmpireDRSManager.Instance.OnDRSStateChanged += RefreshUI;
+            ThirdUmpireDRSManager.Instance.OnDRSJumbotronStepUpdated += OnDRSJumbotronStep;
+        }
+        if (MatchModeManager.Instance != null)
+        {
+            MatchModeManager.Instance.OnMatchStateChanged += RefreshUI;
+        }
         RefreshUI();
     }
 
@@ -89,6 +114,75 @@ public class VRScoreboardUI : MonoBehaviour
         {
             CommentaryManager.Instance.OnLanguageChanged -= OnCommentaryLanguageChanged;
             CommentaryManager.Instance.OnCommentaryLineSpoken -= OnCommentarySpoken;
+        }
+        if (ThirdUmpireDRSManager.Instance != null)
+        {
+            ThirdUmpireDRSManager.Instance.OnDRSStateChanged -= RefreshUI;
+            ThirdUmpireDRSManager.Instance.OnDRSJumbotronStepUpdated -= OnDRSJumbotronStep;
+        }
+        if (MatchModeManager.Instance != null)
+        {
+            MatchModeManager.Instance.OnMatchStateChanged -= RefreshUI;
+        }
+    }
+
+    private void OnDRSJumbotronStep(string stepTitle, string pitch, string impact, string wickets, string verdict, float[] ultraEdgeBars)
+    {
+        if (_jumboDrsPanel == null) return;
+        bool active = ThirdUmpireDRSManager.Instance != null && ThirdUmpireDRSManager.Instance.isDRSReviewActive;
+        _jumboDrsPanel.SetActive(active);
+        if (!active)
+        {
+            if (_jumboDrsStepText != null) _jumboDrsStepText.text = "";
+            if (_jumboDrsPitchBar != null) _jumboDrsPitchBar.text = "";
+            if (_jumboDrsImpactBar != null) _jumboDrsImpactBar.text = "";
+            if (_jumboDrsWicketsBar != null) _jumboDrsWicketsBar.text = "";
+            if (_jumboDrsVerdictText != null) _jumboDrsVerdictText.text = "";
+            if (_jumboDrsUltraEdgeText != null) _jumboDrsUltraEdgeText.text = "";
+            return;
+        }
+
+        if (_jumboDrsStepText != null) _jumboDrsStepText.text = stepTitle;
+
+        if (_jumboDrsPitchBar != null)
+        {
+            _jumboDrsPitchBar.text = string.IsNullOrEmpty(pitch) ? "" : $"PITCHING: {pitch}";
+            _jumboDrsPitchBar.color = pitch == "OUTSIDE LEG" ? new Color(1f, 0.25f, 0.25f) : new Color(0.25f, 0.95f, 0.35f);
+        }
+        if (_jumboDrsImpactBar != null)
+        {
+            _jumboDrsImpactBar.text = string.IsNullOrEmpty(impact) ? "" : $"IMPACT: {impact}";
+            _jumboDrsImpactBar.color = impact == "UMPIRE'S CALL"
+                ? new Color(1f, 0.72f, 0.15f)
+                : (impact.Contains("OUTSIDE") && !impact.Contains("NO SHOT") ? new Color(1f, 0.25f, 0.25f) : new Color(0.25f, 0.95f, 0.35f));
+        }
+        if (_jumboDrsWicketsBar != null)
+        {
+            _jumboDrsWicketsBar.text = string.IsNullOrEmpty(wickets) ? "" : $"WICKETS: {wickets}";
+            _jumboDrsWicketsBar.color = wickets == "HITTING"
+                ? new Color(1f, 0.25f, 0.25f)
+                : (wickets == "UMPIRE'S CALL" ? new Color(1f, 0.72f, 0.15f) : new Color(0.25f, 0.95f, 0.35f));
+        }
+        if (_jumboDrsVerdictText != null)
+        {
+            _jumboDrsVerdictText.text = verdict;
+            _jumboDrsVerdictText.color = verdict.Contains("NOT OUT") ? new Color(0.25f, 0.95f, 0.35f) : new Color(1f, 0.22f, 0.22f);
+        }
+        if (_jumboDrsUltraEdgeText != null)
+        {
+            if (ultraEdgeBars != null && ultraEdgeBars.Length > 0)
+            {
+                System.Text.StringBuilder sb = new System.Text.StringBuilder("ULTRAEDGE: ");
+                for (int i = 0; i < ultraEdgeBars.Length; i++)
+                {
+                    sb.Append(ultraEdgeBars[i] > 0.5f ? "█" : (ultraEdgeBars[i] > 0.22f ? "▄" : "▁"));
+                }
+                _jumboDrsUltraEdgeText.text = sb.ToString();
+            }
+            else
+            {
+                _jumboDrsUltraEdgeText.text = "";
+            }
         }
     }
 
@@ -156,6 +250,8 @@ public class VRScoreboardUI : MonoBehaviour
 
         Canvas canvas = canvasObj.AddComponent<Canvas>();
         canvas.renderMode = RenderMode.WorldSpace;
+        canvas.worldCamera = Camera.main;
+        canvasObj.AddComponent<TrackedDeviceGraphicRaycaster>();
 
         RectTransform rt = canvas.GetComponent<RectTransform>();
         rt.sizeDelta = new Vector2(1000f, 475f);
@@ -176,6 +272,56 @@ public class VRScoreboardUI : MonoBehaviour
         _jumboDetailText = CreateText(canvasObj.transform, "DetailText", new Vector2(0f, 10f), new Vector2(920f, 80f), 42, FontStyle.Normal, new Color(0.4f, 0.9f, 1f));
         _jumboOutcomeText = CreateText(canvasObj.transform, "OutcomeText", new Vector2(0f, -95f), new Vector2(920f, 95f), 54, FontStyle.Bold, new Color(1f, 0.85f, 0.2f));
         _jumboCommentaryText = CreateText(canvasObj.transform, "CommentaryTicker", new Vector2(0f, -185f), new Vector2(940f, 70f), 32, FontStyle.Italic, new Color(0.85f, 0.96f, 1f), "");
+
+        // Third Umpire DRS Overlay Panel (hidden until DRS Review is triggered)
+        _jumboDrsPanel = new GameObject("Jumbotron_DRS_Overlay");
+        _jumboDrsPanel.transform.SetParent(canvasObj.transform, false);
+        Image drsBg = _jumboDrsPanel.AddComponent<Image>();
+        drsBg.color = new Color(0.03f, 0.06f, 0.14f, 1.0f);
+        RectTransform drsRt = _jumboDrsPanel.GetComponent<RectTransform>();
+        drsRt.anchorMin = Vector2.zero;
+        drsRt.anchorMax = Vector2.one;
+        drsRt.offsetMin = Vector2.zero;
+        drsRt.offsetMax = Vector2.zero;
+
+        CreateText(_jumboDrsPanel.transform, "DRSHeader", new Vector2(0f, 185f), new Vector2(920f, 60f), 44, FontStyle.Bold, new Color(1f, 0.82f, 0.18f), "THIRD UMPIRE • DRS BALL TRACKING");
+        _jumboDrsStepText = CreateText(_jumboDrsPanel.transform, "DRSStep", new Vector2(0f, 120f), new Vector2(920f, 52f), 34, FontStyle.Bold, Color.white, "");
+        _jumboDrsUltraEdgeText = CreateText(_jumboDrsPanel.transform, "UltraEdge", new Vector2(0f, 55f), new Vector2(920f, 56f), 38, FontStyle.Bold, new Color(0.35f, 0.95f, 1f), "");
+        _jumboDrsPitchBar = CreateText(_jumboDrsPanel.transform, "PitchBar", new Vector2(0f, 20f), new Vector2(880f, 48f), 36, FontStyle.Bold, Color.white, "");
+        _jumboDrsImpactBar = CreateText(_jumboDrsPanel.transform, "ImpactBar", new Vector2(0f, -35f), new Vector2(880f, 48f), 36, FontStyle.Bold, Color.white, "");
+        _jumboDrsWicketsBar = CreateText(_jumboDrsPanel.transform, "WicketsBar", new Vector2(0f, -90f), new Vector2(880f, 48f), 36, FontStyle.Bold, Color.white, "");
+        _jumboDrsVerdictText = CreateText(_jumboDrsPanel.transform, "DRSVerdict", new Vector2(0f, -165f), new Vector2(920f, 80f), 64, FontStyle.Bold, Color.red, "");
+        _jumboDrsPanel.SetActive(false);
+
+        // Match Mode Victory / Defeat Finale Overlay (hidden until chase ends)
+        _jumboFinalePanel = new GameObject("Jumbotron_MatchFinale_Overlay");
+        _jumboFinalePanel.transform.SetParent(canvasObj.transform, false);
+        Image finBg = _jumboFinalePanel.AddComponent<Image>();
+        finBg.color = new Color(0.03f, 0.06f, 0.14f, 1.0f);
+        RectTransform finRt = _jumboFinalePanel.GetComponent<RectTransform>();
+        finRt.anchorMin = Vector2.zero;
+        finRt.anchorMax = Vector2.one;
+        finRt.offsetMin = Vector2.zero;
+        finRt.offsetMax = Vector2.zero;
+
+        _jumboFinaleTitleText = CreateText(_jumboFinalePanel.transform, "FinaleTitle", new Vector2(0f, 155f), new Vector2(940f, 92f), 56, FontStyle.Bold, new Color(0.25f, 0.95f, 0.35f), "MATCH COMPLETE");
+        _jumboFinaleScoreText = CreateText(_jumboFinalePanel.transform, "FinaleScore", new Vector2(0f, 65f), new Vector2(920f, 64f), 40, FontStyle.Bold, Color.white, "");
+        _jumboFinaleStatsText = CreateText(_jumboFinalePanel.transform, "FinaleStats", new Vector2(0f, -10f), new Vector2(920f, 64f), 32, FontStyle.Normal, new Color(0.4f, 0.92f, 1f), "");
+
+        CreateVRButton(_jumboFinalePanel.transform, "PlayAgainBtn", new Vector2(-190f, -140f), new Vector2(320f, 88f),
+            new Color(0.133f, 0.773f, 0.369f), "PLAY AGAIN", () =>
+            {
+                if (MatchModeManager.Instance != null) MatchModeManager.Instance.RestartMatch();
+            }, 30);
+
+        CreateVRButton(_jumboFinalePanel.transform, "FinaleExportExitBtn", new Vector2(190f, -140f), new Vector2(340f, 88f),
+            new Color(0.863f, 0.149f, 0.149f), "EXPORT CSV & EXIT", () =>
+            {
+                if (MatchTelemetryLogger.Instance != null) MatchTelemetryLogger.Instance.SaveAndExitApplication();
+                else Application.Quit();
+            }, 26);
+
+        _jumboFinalePanel.SetActive(false);
     }
 
     private void BuildVRCreaseControlStand()
@@ -216,6 +362,8 @@ public class VRScoreboardUI : MonoBehaviour
         canvas.renderMode = RenderMode.WorldSpace;
         canvas.worldCamera = Camera.main;
         canvasObj.AddComponent<TrackedDeviceGraphicRaycaster>();
+        canvas.worldCamera = Camera.main;
+        canvasObj.AddComponent<TrackedDeviceGraphicRaycaster>();
 
         // Widescreen Jumbotron dimensions: 1100x520 * 0.0172 = 18.92m x 8.94m (~94% of 20m x 9.5m screen face)
         RectTransform rt = canvas.GetComponent<RectTransform>();
@@ -237,7 +385,12 @@ public class VRScoreboardUI : MonoBehaviour
         {
             if (CommentaryManager.Instance != null) CommentaryManager.Instance.CycleLanguage();
         }, 18);
-        CreateText(canvasObj.transform, "Title", new Vector2(15f, 218f), new Vector2(560f, 58f), 44, FontStyle.Bold, new Color(0.35f, 0.92f, 1f), "VR CRICKET CONTROLS");
+        CreateText(canvasObj.transform, "Title", new Vector2(-10f, 218f), new Vector2(480f, 58f), 40, FontStyle.Bold, new Color(0.35f, 0.92f, 1f), "VR CRICKET CONTROLS");
+        _drsReviewBtnText = CreateVRButton(canvasObj.transform, "DRSReviewBtn", new Vector2(215f, 216f), new Vector2(186f, 54f), new Color(0.24f, 0.28f, 0.36f), "REVIEW LBW [T] (2)", () =>
+        {
+            if (ThirdUmpireDRSManager.Instance != null) ThirdUmpireDRSManager.Instance.TriggerDRSReview();
+        }, 17);
+        _drsReviewBtnImg = _drsReviewBtnText.transform.parent.GetComponent<Image>();
         CreateVRButton(canvasObj.transform, "EyeLabBtn", new Vector2(416f, 216f), new Vector2(196f, 54f), new Color(0.18f, 0.48f, 0.68f), "EYE LAB [Y]", () =>
         {
             if (EyeTrackingLabUI.Instance != null) EyeTrackingLabUI.Instance.TogglePanel();
@@ -305,7 +458,23 @@ public class VRScoreboardUI : MonoBehaviour
             if (CricketGameManager.Instance != null) CricketGameManager.Instance.ResetMatch();
         }, 23);
 
-        CreateText(canvasObj.transform, "SimHint", new Vector2(0f, -210f), new Vector2(1040f, 44f), 25, FontStyle.Italic, new Color(0.82f, 0.88f, 0.95f), "VR: Laser & Trigger  |  Keys: [S] Fast/Spin • [G] Bat • [Space] Bowl • [Y] Eye Lab • [F5] Cal • [F6] 74-Pt");
+        CreateVRButton(canvasObj.transform, "ReplayLastBtn", new Vector2(416f, -210f), new Vector2(196f, 44f), new Color(0.32f, 0.24f, 0.58f), "REPLAY LAST [P]", () =>
+        {
+            if (MatchHighlightManager.Instance != null) MatchHighlightManager.Instance.ReplayLastHighlight();
+        }, 17);
+
+        _difficultyBtnText = CreateVRButton(canvasObj.transform, "DifficultyBtn", new Vector2(-416f, -210f), new Vector2(196f, 44f), new Color(0.133f, 0.773f, 0.369f), "DIFFICULTY: EASY", () =>
+        {
+            if (CricketGameManager.Instance != null) CricketGameManager.Instance.ToggleDifficulty();
+        }, 16);
+        _difficultyBtnImg = _difficultyBtnText.transform.parent.GetComponent<Image>();
+
+        _gameModeBtnText = CreateVRButton(canvasObj.transform, "GameModeBtn", new Vector2(-208f, -210f), new Vector2(196f, 44f), new Color(0.961f, 0.620f, 0.043f), "MODE: FREESTYLE", () =>
+        {
+            if (MatchModeManager.Instance != null) MatchModeManager.Instance.CycleGameMode();
+        }, 15);
+
+        CreateText(canvasObj.transform, "SimHint", new Vector2(104f, -210f), new Vector2(400f, 44f), 17, FontStyle.Italic, new Color(0.82f, 0.88f, 0.95f), "[S] Fast/Spin • [G] Bat • [Space] Bowl • [T] DRS");
 
         SetLayerRecursively(canvasObj, uiLayer);
     }
@@ -388,6 +557,8 @@ public class VRScoreboardUI : MonoBehaviour
 
         Canvas canvas = canvasObj.AddComponent<Canvas>();
         canvas.renderMode = RenderMode.WorldSpace;
+        canvas.worldCamera = Camera.main;
+        canvasObj.AddComponent<TrackedDeviceGraphicRaycaster>();
         canvasObj.AddComponent<TrackedDeviceGraphicRaycaster>();
 
         RectTransform rt = canvas.GetComponent<RectTransform>();
@@ -518,17 +689,77 @@ public class VRScoreboardUI : MonoBehaviour
         var gm = CricketGameManager.Instance;
         if (gm == null) return;
 
-        if (_jumboScoreText != null)
-            _jumboScoreText.text = $"SCORE: {gm.runs} / {gm.wickets}";
+        bool drsActive = ThirdUmpireDRSManager.Instance != null && ThirdUmpireDRSManager.Instance.isDRSReviewActive;
+        if (_jumboDrsPanel != null && _jumboDrsPanel.activeSelf != drsActive)
+        {
+            _jumboDrsPanel.SetActive(drsActive);
+        }
 
-        if (_jumboDetailText != null)
-            _jumboDetailText.text = $"OVERS: {gm.OversFormatted}   |   4s: {gm.fours}   6s: {gm.sixes}   |   PACE: {gm.lastBallSpeedKmh:F0} KM/H";
+        var mm = MatchModeManager.Instance;
+        bool matchMode = mm != null && mm.IsMatchMode;
+        bool matchFinished = matchMode && mm.IsMatchFinished;
 
-        if (_jumboOutcomeText != null)
-            _jumboOutcomeText.text = gm.lastOutcomeBanner;
+        if (_jumboFinalePanel != null && _jumboFinalePanel.activeSelf != matchFinished)
+        {
+            _jumboFinalePanel.SetActive(matchFinished);
+        }
 
-        if (_standStatusText != null)
-            _standStatusText.text = $"{gm.runs}/{gm.wickets} ({gm.OversFormatted} ov)  •  {gm.lastOutcomeBanner}";
+        if (matchMode)
+        {
+            int drsRem = ThirdUmpireDRSManager.Instance != null ? ThirdUmpireDRSManager.Instance.reviewsRemaining : 2;
+            if (_jumboScoreText != null)
+                _jumboScoreText.text = $"SCORE: {gm.runs} / {gm.wickets}  (Max {gm.maxWickets})";
+
+            if (_jumboDetailText != null)
+                _jumboDetailText.text = $"OVERS: {gm.OversFormatted}/{mm.MaxOvers}   |   TARGET: {mm.targetRuns}   |   CRR: {mm.CurrentRunRate:F2}   RRR: {mm.RequiredRunRate:F2}";
+
+            if (_jumboOutcomeText != null)
+            {
+                if (mm.IsSimulatingInnings)
+                    _jumboOutcomeText.text = mm.liveStatusNote;
+                else if (mm.nextDeliveryIsFreeHit)
+                    _jumboOutcomeText.text = $"FREE HIT!  •  NEED {mm.RunsNeeded} RUNS OFF {mm.BallsRemaining} BALLS";
+                else
+                    _jumboOutcomeText.text = $"NEED {mm.RunsNeeded} RUNS OFF {mm.BallsRemaining} BALLS  |  {mm.CurrentBowler.bowlerName} #{mm.CurrentBowler.jerseyNumber}  |  DRS: {drsRem}";
+            }
+
+            if (_standStatusText != null)
+                _standStatusText.text = $"{gm.runs}/{gm.wickets} ({gm.OversFormatted}/{mm.MaxOvers}) • TARGET {mm.targetRuns} • NEED {mm.RunsNeeded} OFF {mm.BallsRemaining}";
+
+            if (matchFinished)
+            {
+                if (_jumboFinaleTitleText != null)
+                {
+                    _jumboFinaleTitleText.text = mm.FinaleHeadline;
+                    _jumboFinaleTitleText.color = mm.matchState == MatchModeManager.MatchPhaseState.Victory
+                        ? new Color(0.25f, 0.95f, 0.35f)
+                        : (mm.matchState == MatchModeManager.MatchPhaseState.Tied ? new Color(1f, 0.82f, 0.18f) : new Color(1f, 0.28f, 0.28f));
+                }
+                if (_jumboFinaleScoreText != null)
+                    _jumboFinaleScoreText.text = $"FINAL: {gm.runs}/{gm.wickets} ({gm.OversFormatted}/{mm.MaxOvers} ov)  |  TARGET: {mm.targetRuns}";
+                if (_jumboFinaleStatsText != null)
+                    _jumboFinaleStatsText.text = $"TOP SHOT: {mm.topShotSpeedKmh:F0} KM/H   |   4s: {gm.fours}  •  6s: {gm.sixes}   |   SR: {mm.BattingStrikeRate:F1}";
+            }
+        }
+        else
+        {
+            if (_jumboScoreText != null)
+                _jumboScoreText.text = $"SCORE: {gm.runs} / {gm.wickets}";
+
+            if (_jumboDetailText != null)
+                _jumboDetailText.text = $"OVERS: {gm.OversFormatted}   |   4s: {gm.fours}   6s: {gm.sixes}   |   PACE: {gm.lastBallSpeedKmh:F0} KM/H";
+
+            if (_jumboOutcomeText != null)
+                _jumboOutcomeText.text = gm.lastOutcomeBanner;
+
+            if (_standStatusText != null)
+                _standStatusText.text = $"{gm.runs}/{gm.wickets} ({gm.OversFormatted} ov)  •  {gm.lastOutcomeBanner}";
+        }
+
+        if (_gameModeBtnText != null && mm != null)
+        {
+            _gameModeBtnText.text = $"MODE: {mm.ModeDisplayLabel}";
+        }
 
         if (_standPresetBtnText != null)
         {
@@ -564,6 +795,30 @@ public class VRScoreboardUI : MonoBehaviour
         if (_dayNightBtnText != null && StadiumBuilder.Instance != null)
         {
             _dayNightBtnText.text = StadiumBuilder.Instance.isNightMode ? "MODE: NIGHT" : "MODE: DAY";
+        }
+        if (_difficultyBtnText != null)
+        {
+            bool easy = gm.IsEasyMode;
+            _difficultyBtnText.text = easy ? "DIFFICULTY: EASY" : "DIFFICULTY: HARD";
+            if (_difficultyBtnImg != null)
+            {
+                _difficultyBtnImg.color = easy
+                    ? new Color(0.133f, 0.773f, 0.369f)
+                    : new Color(0.937f, 0.267f, 0.267f);
+            }
+        }
+        if (_drsReviewBtnText != null && ThirdUmpireDRSManager.Instance != null)
+        {
+            var drs = ThirdUmpireDRSManager.Instance;
+            _drsReviewBtnText.text = drs.isDRSReviewActive
+                ? "DRS IN PROGRESS..."
+                : $"REVIEW LBW [T] ({drs.reviewsRemaining})";
+            if (_drsReviewBtnImg != null)
+            {
+                _drsReviewBtnImg.color = drs.isReviewAvailable
+                    ? new Color(0.92f, 0.62f, 0.12f)
+                    : new Color(0.24f, 0.28f, 0.36f);
+            }
         }
 
         RefreshSpeedMeterUI(gm);

@@ -129,9 +129,14 @@ public class CricketSceneBootstrapper : MonoBehaviour
         EnsureFlatPitchColliderAndPhysics();
 
         // 2. VR Cricket Bat
-        if (FindAnyObjectByType<BatCollision>() == null)
+        BatCollision existingBat = FindAnyObjectByType<BatCollision>();
+        if (existingBat == null)
         {
             BuildRuntimeBat();
+        }
+        else if (existingBat.GetComponent<BatGroundTapFeedback>() == null)
+        {
+            existingBat.gameObject.AddComponent<BatGroundTapFeedback>();
         }
 
         // 3. Animated Fast Bowler
@@ -174,12 +179,13 @@ public class CricketSceneBootstrapper : MonoBehaviour
             lbwObj.AddComponent<LBWSystem>();
         }
 
-        // 8. Zero-Impact Broadcast Camera Rig, Bat-Hit Ball Tracker & Async Wicket Highlight Recorder
+        // 8. Zero-Impact Broadcast Camera Rig, Bat-Hit Ball Tracker & Unified Wicket/Boundary Highlight Recorder
         if (FindAnyObjectByType<BroadcastCameraRig>() == null)
         {
             GameObject bcObj = new GameObject("Broadcast_And_Highlight_System");
             bcObj.AddComponent<BroadcastCameraRig>();
             bcObj.AddComponent<WicketHighlightRecorder>();
+            bcObj.AddComponent<MatchHighlightManager>();
         }
 
         // 9. VR Eye Tracking, 5-Point Calibration, 74-Target Validation, Holmqvist Metrics & Ball Smooth Pursuit
@@ -200,16 +206,11 @@ public class CricketSceneBootstrapper : MonoBehaviour
             commObj.AddComponent<StadiumPyroAndLightShow>();
         }
 
-        // 11. VR Player Pavilion Spawn, Walk-Out to Batting Crease & Walk-in-Place (WIP) Locomotion
+        // 11. VR Player Pavilion Spawn & Walk-Out to Batting Crease Sequence
         if (FindAnyObjectByType<PavilionWalkOutSequence>() == null)
         {
             GameObject walkObj = new GameObject("Pavilion_WalkOut_Sequence");
             walkObj.AddComponent<PavilionWalkOutSequence>();
-            walkObj.AddComponent<WalkInPlaceLocomotion>();
-        }
-        else if (FindAnyObjectByType<WalkInPlaceLocomotion>() == null)
-        {
-            gameObject.AddComponent<WalkInPlaceLocomotion>();
         }
     }
 
@@ -324,6 +325,16 @@ public class CricketSceneBootstrapper : MonoBehaviour
         {
             gm.gameObject.AddComponent<MatchTelemetryLogger>();
         }
+
+        if (FindAnyObjectByType<ThirdUmpireDRSManager>() == null)
+        {
+            gm.gameObject.AddComponent<ThirdUmpireDRSManager>();
+        }
+
+        if (FindAnyObjectByType<MatchModeManager>() == null)
+        {
+            gm.gameObject.AddComponent<MatchModeManager>();
+        }
     }
 
     private void BuildRuntimePitchAndCreases()
@@ -392,7 +403,7 @@ public class CricketSceneBootstrapper : MonoBehaviour
     /// </summary>
     private void EnsureFlatPitchColliderAndPhysics()
     {
-        Time.fixedDeltaTime = 0.008333f;
+        Time.fixedDeltaTime = 0.0111f; // 90 Hz VR-synced physics timestep (prevents spiral-of-death)
 
         GameObject pitch = GameObject.Find("Pitch_22Yards");
         if (pitch == null) pitch = GameObject.FindWithTag("Pitch");
@@ -435,6 +446,10 @@ public class CricketSceneBootstrapper : MonoBehaviour
         batCol.sweetSpotHitClip = CreateSyntheticAudioClip("BatSweetSpotCrack", 340f, 0.14f);
         batCol.edgeHitClip = CreateSyntheticAudioClip("BatEdgeSnick", 760f, 0.08f);
         batCol.handleHitClip = CreateSyntheticAudioClip("BatHandleThud", 190f, 0.12f);
+        if (batRoot.GetComponent<BatGroundTapFeedback>() == null)
+        {
+            batRoot.AddComponent<BatGroundTapFeedback>();
+        }
 
         // Blade
         GameObject blade = GameObject.CreatePrimitive(PrimitiveType.Cube);

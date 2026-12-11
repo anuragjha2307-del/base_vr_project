@@ -11,11 +11,11 @@ public class VRLegPadsController : MonoBehaviour
     [Tooltip("Dull cloth/leather 'thud' sound played when the cricket ball strikes the leg pads.")]
     public AudioClip padImpactClip;
 
-    [Header("Pad Stance Geometry")]
+    [Header("Pad Stance Geometry (Y = 0.05m to 0.55m)")]
     [SerializeField] private float padSeparation = 0.24f;
-    [SerializeField] private float padHeightCenter = 0.34f;
+    [SerializeField] private float padHeightCenter = 0.30f;
     [SerializeField] private float padRadius = 0.075f;
-    [SerializeField] private float padHeight = 0.56f;
+    [SerializeField] private float padHeight = 0.50f;
 
     private XROrigin _xrOrigin;
     private Transform _padsRoot;
@@ -73,7 +73,12 @@ public class VRLegPadsController : MonoBehaviour
         if (padsLayer != -1) padObj.layer = padsLayer;
 
         Renderer rend = padObj.GetComponent<Renderer>();
-        if (rend != null) rend.sharedMaterial = mat;
+        if (rend != null)
+        {
+            rend.sharedMaterial = mat;
+            // Invisible LBW collider: keep CapsuleCollider & VRPadImpactSensor active, hide mesh from VR camera
+            rend.enabled = false;
+        }
 
         AudioSource audio = padObj.AddComponent<AudioSource>();
         audio.playOnAwake = false;

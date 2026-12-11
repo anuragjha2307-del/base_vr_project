@@ -327,8 +327,8 @@ public class VRBatsmanAvatarController : MonoBehaviour
             (-0.04f, 0.148f * slim, 0.104f * slim, -0.008f),
             ( 0.08f, 0.142f * slim, 0.098f * slim, -0.008f),
             ( 0.20f, 0.158f * slim, 0.108f * slim, -0.010f),
-            ( 0.30f, 0.172f * slim, 0.110f * slim, -0.012f) // Cleanly ends well below chest/neck clearance
-        }, 24, true, true), _jerseyMat);
+            ( 0.30f, 0.172f * slim, 0.110f * slim, -0.012f)
+        }, 24, true, true), _jerseyMat, headLayer);
 
         // Upper chest & inner collar placed strictly on PlayerHead layer (hidden from VR Main Camera)
         CreateMesh("UpperChest_Collar_HiddenFP", _chest, new Vector3(0f, 0.14f, -0.01f), BuildLoftedTube(new (float y, float rx, float rz, float zOff)[] {
@@ -370,8 +370,8 @@ public class VRBatsmanAvatarController : MonoBehaviour
         // 5. Articulated Legs (Hip -> Knee -> Ankle) with White Ribbed Batting Pads & Cricket Spikes
         if (showFirstPersonBodyAndPads)
         {
-            BuildArticulatedLeg(_pelvis, true, _trouserMat, whitePadMat, shoeWhiteMat, shoeBlackMat, out _leftHip, out _leftKnee, out _leftAnkle);
-            BuildArticulatedLeg(_pelvis, false, _trouserMat, whitePadMat, shoeWhiteMat, shoeBlackMat, out _rightHip, out _rightKnee, out _rightAnkle);
+            BuildArticulatedLeg(_pelvis, true, _trouserMat, whitePadMat, shoeWhiteMat, shoeBlackMat, headLayer, out _leftHip, out _leftKnee, out _leftAnkle);
+            BuildArticulatedLeg(_pelvis, false, _trouserMat, whitePadMat, shoeWhiteMat, shoeBlackMat, headLayer, out _rightHip, out _rightKnee, out _rightAnkle);
         }
     }
 
@@ -392,13 +392,13 @@ public class VRBatsmanAvatarController : MonoBehaviour
             (-BaseUpperArmLen, 0.038f, 0.038f, 0f)
         }, 14, true, true), skinMat, headHiddenLayer);
 
-        // Forearm stays visible on Default layer leading cleanly into the white batting gloves
+        // Forearm also hidden on PlayerHead layer so ONLY the two white batting gloves & bat appear in VR first-person!
         elbow = CreateJoint($"Elbow_{tag}", shoulder, new Vector3(0f, -BaseUpperArmLen, 0f));
         CreateMesh($"Forearm_{tag}", elbow, Vector3.zero, BuildLoftedTube(new (float y, float rx, float rz, float zOff)[] {
             ( 0.01f, 0.040f, 0.040f, 0f),
             (-0.12f, 0.038f, 0.037f, 0f),
             (-BaseForearmLen, 0.029f, 0.027f, 0f)
-        }, 14, true, true), skinMat, 0);
+        }, 14, true, true), skinMat, headHiddenLayer);
 
         hand = CreateJoint($"HandAnchor_{tag}", elbow, new Vector3(0f, -BaseForearmLen, 0f));
     }
@@ -435,7 +435,7 @@ public class VRBatsmanAvatarController : MonoBehaviour
     }
 
     private void BuildArticulatedLeg(Transform pelvis, bool isLeft, Material trouserMat, Material whitePadMat,
-        Material shoeWhiteMat, Material shoeBlackMat, out Transform hip, out Transform knee, out Transform ankle)
+        Material shoeWhiteMat, Material shoeBlackMat, int headHiddenLayer, out Transform hip, out Transform knee, out Transform ankle)
     {
         float side = isLeft ? -1f : 1f;
         string tag = isLeft ? "L" : "R";
@@ -445,16 +445,16 @@ public class VRBatsmanAvatarController : MonoBehaviour
             ( 0.02f, 0.088f, 0.088f, 0.000f),
             (-0.18f, 0.082f, 0.082f, 0.004f),
             (-BaseThighLen, 0.068f, 0.068f, 0.000f)
-        }, 16, true, true), trouserMat);
+        }, 16, true, true), trouserMat, headHiddenLayer);
 
         knee = CreateJoint($"Knee_{tag}", hip, new Vector3(0f, -BaseThighLen, 0f));
         CreateMesh($"Shin_{tag}", knee, Vector3.zero, BuildLoftedTube(new (float y, float rx, float rz, float zOff)[] {
             ( 0.01f, 0.064f, 0.064f, 0.000f),
             (-0.20f, 0.056f, 0.056f, -0.004f),
             (-BaseShinLen, 0.046f, 0.046f, 0.000f)
-        }, 14, true, true), trouserMat);
+        }, 14, true, true), trouserMat, headHiddenLayer);
 
-        // White Ribbed Batting Leg Pad attached to knee/shin with dedicated "BatsmanPad" collider for LBW & PadThudSFX!
+        // Invisible LBW Pad Collider ("BatsmanPad" on Pads layer) — MeshRenderer disabled so VR first-person stays 100% clutter-free!
         int padsLayer = LayerMask.NameToLayer("Pads");
         if (padsLayer == -1) padsLayer = 13;
         MeshRenderer padMr = CreateMesh(isLeft ? "LeftLegPad" : "RightLegPad", knee, new Vector3(0f, 0f, 0.046f), BuildLoftedTube(new (float y, float rx, float rz, float zOff)[] {
@@ -465,6 +465,7 @@ public class VRBatsmanAvatarController : MonoBehaviour
             (-0.24f, 0.082f, 0.042f,  0.006f),
             (-0.39f, 0.072f, 0.034f,  0.000f)
         }, 20, true, true), whitePadMat, padsLayer);
+        padMr.enabled = false;
 
         padMr.gameObject.tag = "BatsmanPad";
         BoxCollider padCol = padMr.gameObject.AddComponent<BoxCollider>();
@@ -474,9 +475,9 @@ public class VRBatsmanAvatarController : MonoBehaviour
 
         ankle = CreateJoint($"Ankle_{tag}", knee, new Vector3(0f, -BaseShinLen, 0f));
         CreateMesh($"CricketShoe_White_{tag}", ankle, new Vector3(0f, -0.035f, 0.055f),
-            BuildEllipsoid(0.058f, 0.038f, 0.132f, 14, 10), shoeWhiteMat);
+            BuildEllipsoid(0.058f, 0.038f, 0.132f, 14, 10), shoeWhiteMat, headHiddenLayer);
         CreateMesh($"CricketShoe_BlackSole_{tag}", ankle, new Vector3(0f, -0.060f, 0.055f),
-            BuildEllipsoid(0.060f, 0.015f, 0.135f, 14, 6), shoeBlackMat);
+            BuildEllipsoid(0.060f, 0.015f, 0.135f, 14, 6), shoeBlackMat, headHiddenLayer);
     }
 
     /// <summary>

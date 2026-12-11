@@ -55,14 +55,14 @@ public static class ModularBleacherBuilder
         root.transform.rotation = rotation;
         root.isStatic = true;
 
-        // 1. Concrete Risers, Side Staircase & Support Pillars (Cast Shadows: ON)
+        // 1. Concrete Risers, Side Staircase & Support Pillars (Cast Shadows: OFF for 90 FPS VR)
         GameObject concreteObj = new GameObject("Concrete_Structure");
         concreteObj.transform.SetParent(root.transform, false);
         concreteObj.isStatic = true;
         concreteObj.AddComponent<MeshFilter>().sharedMesh = assets.concreteMesh;
         MeshRenderer concreteMr = concreteObj.AddComponent<MeshRenderer>();
         concreteMr.sharedMaterial = assets.concreteMat;
-        concreteMr.shadowCastingMode = ShadowCastingMode.On;
+        concreteMr.shadowCastingMode = ShadowCastingMode.Off;
         concreteMr.receiveShadows = true;
 
         // 2. Combined 3D Blue Molded Bucket Seats (Cast Shadows: OFF for crisp 90 FPS VR performance)

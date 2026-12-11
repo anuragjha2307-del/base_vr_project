@@ -344,10 +344,12 @@ public class StadiumCrowdSection : MonoBehaviour
 
     private float _phaseOffset;
     private float _cheerTimer = 0f;
+    private float _idleUpdateTimer = 0f;
 
     private void Awake()
     {
         _phaseOffset = Random.Range(0f, Mathf.PI * 2f);
+        _idleUpdateTimer = Random.Range(0f, 0.06f);
     }
 
     public void TriggerCheer(float durationSeconds)
@@ -377,9 +379,12 @@ public class StadiumCrowdSection : MonoBehaviour
                 if (idleVisual != null) idleVisual.SetActive(true);
             }
         }
-        else if (idleVisual != null)
+        else if (idleVisual != null && idleVisual.activeInHierarchy)
         {
-            // Subtle breathing / seated clapping rhythm
+            // Throttled subtle breathing / seated clapping rhythm (zero Animator overhead)
+            _idleUpdateTimer += Time.deltaTime;
+            if (_idleUpdateTimer < 0.06f) return;
+            _idleUpdateTimer = 0f;
             float breathe = Mathf.Sin(Time.time * 2.4f + _phaseOffset) * 0.015f;
             idleVisual.transform.localPosition = new Vector3(0f, breathe, 0f);
         }

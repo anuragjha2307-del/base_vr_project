@@ -201,22 +201,48 @@ public class BallSpawner : MonoBehaviour
         rb.linearVelocity = Vector3.zero;
         ballObj.GetComponent<Collider>().enabled = true;
 
-        // Compute varied delivery speed (km/h -> m/s) while enforcing Fast (>=100) vs Spin (<=100) constraints
+        // Compute varied delivery speed (km/h -> m/s) scaled by DifficultyMode (Easy vs Hard)
+        bool isEasy = CricketGameManager.Instance != null && CricketGameManager.Instance.IsEasyMode;
         bool isSpinClass = IsSpinDelivery(swingType);
-        float minAllowedKmh = isSpinClass ? 75f : 105f;
-        float maxAllowedKmh = isSpinClass ? 98f : 158f;
+        float minAllowedKmh = isEasy ? (isSpinClass ? 65f : 90f) : (isSpinClass ? 75f : 105f);
+        float maxAllowedKmh = isEasy ? (isSpinClass ? 75f : 105f) : (isSpinClass ? 98f : 158f);
+        float baseSpeedKmh = isEasy ? deliverySpeedKmh * 0.72f : deliverySpeedKmh;
         float actualSpeedKmh = Mathf.Clamp(
-            deliverySpeedKmh + Random.Range(-paceVariationKmh, paceVariationKmh),
+            baseSpeedKmh + Random.Range(-paceVariationKmh, paceVariationKmh),
             minAllowedKmh, maxAllowedKmh);
         float speedMs = actualSpeedKmh / 3.6f;
 
-        // Choose line/length (when AI explicitly sets target, randomizeLineAndLength can be false or subtle)
+        // Choose line/length (Easy mode biases toward Full & Good Length in Off-to-Middle hitting slot; no extreme yorkers/bouncers)
         DeliveryLength activeLength = deliveryLength;
         DeliveryLine activeLine = deliveryLine;
-        if (randomizeLineAndLength)
+        if (isEasy)
+        {
+            if (activeLength == DeliveryLength.Yorker || activeLength == DeliveryLength.Short || activeLength == DeliveryLength.BackOfLength)
+            {
+                activeLength = Random.value < 0.5f ? DeliveryLength.Full : DeliveryLength.Good;
+            }
+            if (activeLine == DeliveryLine.LegSide) activeLine = DeliveryLine.Stumps;
+        }
+        else if (randomizeLineAndLength)
         {
             activeLength = PickVariedLength(deliveryLength);
             activeLine = PickVariedLine();
+        }
+
+        bool matchNoBall = false;
+        bool matchFreeHit = false;
+        if (MatchModeManager.Instance != null && MatchModeManager.Instance.IsMatchMode)
+        {
+            matchFreeHit = MatchModeManager.Instance.nextDeliveryIsFreeHit;
+            if (!isEasy && MatchModeManager.Instance.IsDeathOvers)
+            {
+                if (Random.value < 0.45f) activeLength = DeliveryLength.Yorker;
+                else if (Random.value < 0.25f) speedMs *= 0.88f;
+            }
+            if (!isEasy && !matchFreeHit && Random.value < 0.03f)
+            {
+                matchNoBall = true;
+            }
         }
 
         Vector3 targetBouncePos = CalculateBounceTargetPosition(spawnPosition, activeLength, activeLine, applyRandomness: true);
@@ -236,6 +262,8 @@ public class BallSpawner : MonoBehaviour
 
         BallOutcomeTracker tracker = ballObj.GetComponent<BallOutcomeTracker>();
         if (tracker == null) tracker = ballObj.AddComponent<BallOutcomeTracker>();
+        tracker.isFreeHit = matchFreeHit;
+        tracker.isNoBall = matchNoBall;
 
         Vector3 center = CricketGameManager.Instance != null ? CricketGameManager.Instance.pitchCenter : new Vector3(0f, 0f, 10.06f);
         float boundaryR = CricketGameManager.Instance != null ? CricketGameManager.Instance.boundaryRadius : 58.0f;
@@ -538,8 +566,11 @@ public class BallSpawner : MonoBehaviour
                 spinDirX = 1f * offSideSign; // Turns away toward off-side for RHB
             }
 
+            bool isEasyDiff = CricketGameManager.Instance != null && CricketGameManager.Instance.IsEasyMode;
             float spinDeviationMeters = Mathf.Abs(spinDirX) > 0.01f
-                ? Mathf.Clamp(Random.Range(0.28f, 0.58f) * swingIntensity, 0.25f, 0.65f)
+                ? (isEasyDiff
+                    ? Mathf.Clamp(Random.Range(0.10f, 0.25f), 0.08f, 0.25f)
+                    : Mathf.Clamp(Random.Range(0.28f, 0.58f) * swingIntensity, 0.25f, 0.65f))
                 : 0f;
 
             bounceX = Mathf.Clamp(finalLineX - (spinDirX * spinDeviationMeters), -1.05f, 1.05f);

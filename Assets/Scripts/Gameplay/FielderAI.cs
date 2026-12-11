@@ -50,6 +50,8 @@ public class FielderAI : MonoBehaviour
     private Vector3 _strikerCrease = new Vector3(0f, 0f, 0.90f);
 
     private BallPhysics _targetBall;
+    private BallOutcomeTracker _targetBallTracker;
+    private float _idleThrottleTimer = 0f;
     private BallPhysics _heldBall;
     private Vector3 _backupTargetPos;
     private float _runCyclePhase = 0f;
@@ -58,6 +60,7 @@ public class FielderAI : MonoBehaviour
     private float _diveHeight = 0f;
     private float _celebrateBlend = 0f;
     private float _throwArmBlend = 0f;
+    private float _chaseStartTime = -10f;
     private Coroutine _actionRoutine;
 
     public void Initialize(string posName, Vector3 startPos, bool innerCircle, int playerIndex, FielderVisualBuilder.PlayerAppearance appearance)
@@ -117,6 +120,8 @@ public class FielderAI : MonoBehaviour
     {
         if (_actionRoutine != null) StopCoroutine(_actionRoutine);
         _targetBall = ball;
+        _targetBallTracker = ball != null ? ball.GetComponent<BallOutcomeTracker>() : null;
+        _chaseStartTime = Time.time;
         currentState = FielderState.Chasing;
     }
 
@@ -124,6 +129,7 @@ public class FielderAI : MonoBehaviour
     {
         if (_actionRoutine != null) StopCoroutine(_actionRoutine);
         _targetBall = ball;
+        _targetBallTracker = ball != null ? ball.GetComponent<BallOutcomeTracker>() : null;
         _backupTargetPos = ClampInsideBoundary(backupPoint);
         currentState = FielderState.BackingUp;
     }
@@ -132,6 +138,7 @@ public class FielderAI : MonoBehaviour
     {
         if (currentState == FielderState.Celebrating || currentState == FielderState.Throwing) return;
         _targetBall = null;
+        _targetBallTracker = null;
         if (Vector3.Distance(transform.position, basePosition) > 0.35f)
             currentState = FielderState.JoggingBack;
         else
@@ -149,6 +156,20 @@ public class FielderAI : MonoBehaviour
     {
         float dt = Time.deltaTime;
         float moveSpeed = 0f;
+
+        // Throttle idle/ready checks to every 0.1s once crouch blend & run cycle have settled
+        if ((currentState == FielderState.IdleAtMark || currentState == FielderState.ReadyStance) && _heldBall == null)
+        {
+            float targetCrouch = (currentState == FielderState.ReadyStance) ? 1f : 0f;
+            if (Mathf.Abs(_crouchBlend - targetCrouch) < 0.005f && _runCyclePhase < 0.01f)
+            {
+                _idleThrottleTimer += dt;
+                if (_idleThrottleTimer < 0.1f) return;
+                _idleThrottleTimer = 0f;
+                FaceTarget(_strikerCrease, 0.8f);
+                return;
+            }
+        }
 
         switch (currentState)
         {
@@ -185,7 +206,8 @@ public class FielderAI : MonoBehaviour
 
             case FielderState.JoggingBack:
                 _crouchBlend = Mathf.MoveTowards(_crouchBlend, 0f, dt * 4f);
-                moveSpeed = MoveTowardPoint(basePosition, jogBackSpeed, dt);
+                float activeJog = (CricketGameManager.Instance != null && CricketGameManager.Instance.IsEasyMode) ? 4.0f : jogBackSpeed;
+                moveSpeed = MoveTowardPoint(basePosition, activeJog, dt);
                 if (Vector2.Distance(new Vector2(transform.position.x, transform.position.z), new Vector2(basePosition.x, basePosition.z)) <= 0.22f)
                 {
                     transform.position = new Vector3(basePosition.x, 0f, basePosition.z);
@@ -225,8 +247,7 @@ public class FielderAI : MonoBehaviour
             return 0f;
         }
 
-        BallOutcomeTracker tracker = _targetBall.GetComponent<BallOutcomeTracker>();
-        if (tracker != null && tracker.IsFinalized)
+        if (_targetBallTracker != null && _targetBallTracker.IsFinalized)
         {
             ReturnToBaseMark();
             return 0f;
@@ -235,15 +256,26 @@ public class FielderAI : MonoBehaviour
         Vector3 ballPos = _targetBall.transform.position;
         Vector3 ballVel = _targetBall.Rb != null ? _targetBall.Rb.linearVelocity : Vector3.zero;
 
+        bool isEasy = CricketGameManager.Instance != null && CricketGameManager.Instance.IsEasyMode;
+        float activeSprint = isEasy ? 5.2f : sprintSpeed;
+        float activeDiveRadius = isEasy ? 1.1f : diveCatchRadius;
+
+        // In Easy Mode, add a relaxed 0.35s reaction delay after bat hit before sprinting
+        if (isEasy && _targetBallTracker != null && _targetBallTracker.touchedBat && (Time.time - _chaseStartTime) < 0.35f)
+        {
+            FaceTarget(ballPos, dt * 8f);
+            return 0f;
+        }
+
         // Shortest-angle intercept point prediction
-        Vector3 interceptPt = ComputeInterceptPoint(transform.position, ballPos, ballVel, sprintSpeed);
+        Vector3 interceptPt = ComputeInterceptPoint(transform.position, ballPos, ballVel, activeSprint);
         interceptPt = ClampInsideBoundary(interceptPt);
 
-        float speed = MoveTowardPoint(interceptPt, sprintSpeed, dt);
+        float speed = MoveTowardPoint(interceptPt, activeSprint, dt);
         FaceTarget(ballPos, dt * 12f);
 
         float horizDist = Vector2.Distance(new Vector2(transform.position.x, transform.position.z), new Vector2(ballPos.x, ballPos.z));
-        bool isAerialEdgeOrShot = tracker != null && tracker.touchedBat && !tracker.bouncedAfterBat && !tracker.isFreeHit;
+        bool isAerialEdgeOrShot = _targetBallTracker != null && _targetBallTracker.touchedBat && !_targetBallTracker.bouncedAfterBat && !_targetBallTracker.isFreeHit;
 
         // 1. AERIAL CATCH or DIVING CATCH (OUT! CAUGHT BY [Position Name])
         if (isAerialEdgeOrShot && ballPos.y >= 0.25f && ballPos.y <= 2.45f)
@@ -253,7 +285,7 @@ public class FielderAI : MonoBehaviour
                 ExecuteCatchOrPickup(_targetBall, true, false);
                 return 0f;
             }
-            if (horizDist <= diveCatchRadius && ballPos.y <= 1.95f)
+            if (horizDist <= activeDiveRadius && ballPos.y <= 1.95f)
             {
                 ExecuteCatchOrPickup(_targetBall, true, true);
                 return 0f;
@@ -481,17 +513,55 @@ public class FielderAI : MonoBehaviour
         if (offset.magnitude > maxR)
         {
             offset = offset.normalized * maxR;
-            return new Vector3(_pitchCenter.x + offset.x, 0f, _pitchCenter.z + offset.y);
+            p = new Vector3(_pitchCenter.x + offset.x, 0f, _pitchCenter.z + offset.y);
         }
-        return new Vector3(p.x, 0f, p.z);
+        return FieldingManager.ValidateFielderTarget(new Vector3(p.x, 0f, p.z), _pitchCenter);
     }
 
     private float MoveTowardPoint(Vector3 target, float speed, float dt)
     {
-        Vector3 flatTarget = new Vector3(target.x, 0f, target.z);
         Vector3 prev = transform.position;
-        transform.position = Vector3.MoveTowards(prev, flatTarget, speed * dt);
-        return (transform.position - prev).magnitude / Mathf.Max(dt, 0.001f);
+        Vector3 flatTarget = AvoidPitchStrip(prev, new Vector3(target.x, 0f, target.z));
+        Vector3 nextPos = Vector3.MoveTowards(prev, flatTarget, speed * dt);
+        nextPos = FieldingManager.ValidateFielderTarget(nextPos, _pitchCenter);
+        transform.position = nextPos;
+        return (nextPos - prev).magnitude / Mathf.Max(dt, 0.001f);
+    }
+
+    /// <summary>
+    /// Routes fielder steering around the outside edge (X = +/-5.8m) of the 3 central clay pitch strips
+    /// so fielders never cut straight across the center wicket while jogging or chasing a hit ball.
+    /// </summary>
+    private Vector3 AvoidPitchStrip(Vector3 currentPos, Vector3 targetPos)
+    {
+        const float keepOutHalfX = 5.5f;
+        const float keepOutHalfZ = 12.5f;
+        const float safeTurfX = 5.85f;
+
+        Vector3 mid = (currentPos + targetPos) * 0.5f;
+        bool crossesX = (currentPos.x - _pitchCenter.x) * (targetPos.x - _pitchCenter.x) < 0f &&
+                        Mathf.Abs(mid.z - _pitchCenter.z) < keepOutHalfZ;
+        bool insideOrNearStrip = (Mathf.Abs(mid.x - _pitchCenter.x) < keepOutHalfX && Mathf.Abs(mid.z - _pitchCenter.z) < keepOutHalfZ) ||
+                                 (Mathf.Abs(targetPos.x - _pitchCenter.x) < keepOutHalfX && Mathf.Abs(targetPos.z - _pitchCenter.z) < keepOutHalfZ);
+
+        if (!crossesX && !insideOrNearStrip)
+        {
+            return targetPos;
+        }
+
+        // Route smoothly around the nearest outer corner of the pitch rectangle
+        float sideSign = (currentPos.x - _pitchCenter.x) >= 0f ? 1f : -1f;
+        float cornerZ = (targetPos.z >= _pitchCenter.z)
+            ? (_pitchCenter.z + keepOutHalfZ + 0.4f)
+            : (_pitchCenter.z - keepOutHalfZ - 0.4f);
+
+        // If already on the same side and just skirting along the edge, stay on the safe turf edge
+        if (Mathf.Abs(currentPos.z - _pitchCenter.z) < keepOutHalfZ && crossesX)
+        {
+            return new Vector3(_pitchCenter.x + sideSign * safeTurfX, 0f, cornerZ);
+        }
+
+        return new Vector3(_pitchCenter.x + sideSign * safeTurfX, 0f, targetPos.z);
     }
 
     private void FaceTarget(Vector3 target, float slerpSpeed)

@@ -21,6 +21,8 @@ public class WicketHighlightRecorder : MonoBehaviour
     public static WicketHighlightRecorder Instance { get; private set; }
 
     [Header("Highlight Camera & Ring Buffer")]
+    [Tooltip("Keep false in VR for max 72-90 FPS. Auto-activates if BroadcastCameraRig is toggled on via [C]/[M].")]
+    public bool enableContinuousCapture = false;
     public int captureWidth = 640;
     public int captureHeight = 360;
     public int captureFps = 30;
@@ -31,6 +33,7 @@ public class WicketHighlightRecorder : MonoBehaviour
 
     private Camera _sidePitchCam;
     private RenderTexture _captureRT;
+    public RenderTexture SidePitchRenderTexture => _captureRT;
     private Texture2D _replayTex;
 
     private byte[][] _ringBuffer;
@@ -96,6 +99,10 @@ public class WicketHighlightRecorder : MonoBehaviour
 
     private void Update()
     {
+        bool shouldCapture = enableContinuousCapture ||
+                             (BroadcastCameraRig.Instance != null && BroadcastCameraRig.Instance.IsBroadcastActive);
+        if (!shouldCapture) return;
+
         _captureTimer += Time.deltaTime;
         float interval = 1f / Mathf.Max(10, captureFps);
         if (_captureTimer < interval || _readbackInFlight || _sidePitchCam == null) return;

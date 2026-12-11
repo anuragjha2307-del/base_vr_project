@@ -103,6 +103,8 @@ public class WicketKeeperController : MonoBehaviour
     private AudioClip _appealCheerClip;
 
     private BallPhysics _trackedBall;
+    private BallOutcomeTracker _trackedBallTracker;
+    private float _ballScanTimer = 0f;
     private BallPhysics _heldBall;
     private Rigidbody _heldBallRb;
     private bool _returningBallInFlight = false;
@@ -592,6 +594,7 @@ public class WicketKeeperController : MonoBehaviour
                 _trackedBall.transform.position.z < transform.position.z - 5.0f)
             {
                 _trackedBall = null;
+                _trackedBallTracker = null;
                 _reactionLaunchedForBall = false;
                 _isDesperateMissDive = false;
             }
@@ -599,10 +602,15 @@ public class WicketKeeperController : MonoBehaviour
 
         if (_trackedBall == null)
         {
+            _ballScanTimer += Time.deltaTime;
+            if (_ballScanTimer < 0.1f) return;
+            _ballScanTimer = 0f;
+
             BallPhysics[] balls = FindObjectsByType<BallPhysics>(FindObjectsSortMode.None);
             float bestDistZ = float.MaxValue;
-            foreach (var b in balls)
+            for (int i = 0; i < balls.Length; i++)
             {
+                BallPhysics b = balls[i];
                 if (b == null || b == _heldBall || b.Rb == null || b.Rb.isKinematic) continue;
                 BallOutcomeTracker tracker = b.GetComponent<BallOutcomeTracker>();
                 if (tracker != null && tracker.ballDead) continue;
@@ -614,6 +622,7 @@ public class WicketKeeperController : MonoBehaviour
                     {
                         bestDistZ = distZ;
                         _trackedBall = b;
+                        _trackedBallTracker = tracker;
                         _prevTrackedBallZ = b.transform.position.z;
                         _lastBallVelocity = b.Rb.linearVelocity;
                         _lastBallTouchedBat = tracker != null && tracker.touchedBat;
@@ -652,7 +661,7 @@ public class WicketKeeperController : MonoBehaviour
 
         Vector3 ballPos = _trackedBall.transform.position;
         Vector3 ballVel = _trackedBall.Rb != null ? _trackedBall.Rb.linearVelocity : Vector3.back * 20f;
-        BallOutcomeTracker tracker = _trackedBall.GetComponent<BallOutcomeTracker>();
+        BallOutcomeTracker tracker = _trackedBallTracker;
 
         // Detect instant deflection off bat or pads -> reset reaction lock & recalculate immediately
         bool nowTouchedBat = tracker != null && tracker.touchedBat;

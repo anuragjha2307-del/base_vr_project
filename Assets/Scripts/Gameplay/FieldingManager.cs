@@ -67,6 +67,8 @@ public class FieldingManager : MonoBehaviour
     private bool _lastWasLeftHanded = false;
     private bool _walkInTriggeredForDelivery = false;
     private BallPhysics _assignedHitBall;
+    private BallOutcomeTracker _assignedBallTracker;
+    private float _ballScanTimer = 0f;
 
     // VR Laser Pointer Drag-and-Drop Custom Placement state
     private Transform _rightController;
@@ -383,7 +385,27 @@ public class FieldingManager : MonoBehaviour
                 wz = _pitchCenter.z + fromCenter.y;
             }
         }
-        return new Vector3(wx, 0f, wz);
+        return ValidateFielderTarget(new Vector3(wx, 0f, wz), _pitchCenter);
+    }
+
+    /// <summary>
+    /// Enforces MCC Cricket Law Pitch Keep-Out Zone covering all 3 central clay strips:
+    /// |X| &lt; 5.5m and |Z - pitchCenter.z| &lt; 12.5m -&gt; pushes target.x safely onto green turf (+/-5.8m).
+    /// </summary>
+    public static Vector3 ValidateFielderTarget(Vector3 target, Vector3 pitchCenter)
+    {
+        const float keepOutHalfX = 5.5f;
+        const float keepOutHalfZ = 12.5f;
+        const float safeTurfX = 5.8f;
+
+        float dx = target.x - pitchCenter.x;
+        float dz = target.z - pitchCenter.z;
+        if (Mathf.Abs(dx) < keepOutHalfX && Mathf.Abs(dz) < keepOutHalfZ)
+        {
+            target.x = pitchCenter.x + (dx >= 0f ? safeTurfX : -safeTurfX);
+        }
+        target.y = 0f;
+        return target;
     }
 
     public void ApplyFieldingPreset(FieldingPreset preset, bool smoothJog = true)
@@ -587,10 +609,7 @@ public class FieldingManager : MonoBehaviour
                     fromCenter = fromCenter.normalized * 56.5f;
                     hitPt = new Vector3(_pitchCenter.x + fromCenter.x, 0f, _pitchCenter.z + fromCenter.y);
                 }
-                if (Mathf.Abs(hitPt.x) < 2.2f && hitPt.z > -1.5f && hitPt.z < 21.5f)
-                {
-                    hitPt.x = (hitPt.x >= 0f ? 2.5f : -2.5f);
-                }
+                hitPt = ValidateFielderTarget(hitPt, _pitchCenter);
 
                 _pendingDropPos = hitPt;
                 _hasValidDropPos = true;
@@ -661,23 +680,29 @@ public class FieldingManager : MonoBehaviour
     {
         if (_assignedHitBall != null)
         {
-            BallOutcomeTracker tr = _assignedHitBall.GetComponent<BallOutcomeTracker>();
-            if (!_assignedHitBall.gameObject.activeInHierarchy || (tr != null && tr.IsFinalized))
+            if (!_assignedHitBall.gameObject.activeInHierarchy || (_assignedBallTracker != null && _assignedBallTracker.IsFinalized))
             {
                 _assignedHitBall = null;
+                _assignedBallTracker = null;
                 ResetAllFieldersToMarks();
             }
             return;
         }
 
+        _ballScanTimer += Time.deltaTime;
+        if (_ballScanTimer < 0.1f) return;
+        _ballScanTimer = 0f;
+
         BallPhysics[] balls = FindObjectsByType<BallPhysics>(FindObjectsSortMode.None);
-        foreach (var ball in balls)
+        for (int i = 0; i < balls.Length; i++)
         {
+            BallPhysics ball = balls[i];
             if (ball == null || ball.Rb == null || ball.Rb.isKinematic) continue;
             BallOutcomeTracker tracker = ball.GetComponent<BallOutcomeTracker>();
             if (tracker != null && tracker.touchedBat && !tracker.IsFinalized)
             {
                 _assignedHitBall = ball;
+                _assignedBallTracker = tracker;
                 AssignBestChaserAndBackup(ball);
                 break;
             }

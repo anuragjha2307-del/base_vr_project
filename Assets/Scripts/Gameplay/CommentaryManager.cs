@@ -233,6 +233,67 @@ public class CommentaryManager : MonoBehaviour
     public void OnLBW() => EnqueueEvent(CommentaryEvent.LBW);
     public void OnCaught() => EnqueueEvent(CommentaryEvent.Caught);
 
+    public void PlayThirdUmpireOut()
+    {
+        if (language == CommentaryLanguage.Off) return;
+        string line = language == CommentaryLanguage.English
+            ? "All three reds on Hawkeye! The Third Umpire confirms it is OUT!"
+            : "Teeno laal batti! Third Umpire ka faisla: OUT!";
+        SpeakCustomImmediateLine(line);
+    }
+
+    public void PlayThirdUmpireNotOut()
+    {
+        if (language == CommentaryLanguage.Off) return;
+        string line = language == CommentaryLanguage.English
+            ? "Overturned by the Third Umpire! That is NOT OUT and the batsman survives!"
+            : "Third Umpire ne faisla palat diya! Batsman surakshit, NOT OUT!";
+        SpeakCustomImmediateLine(line);
+    }
+
+    public void PlayMatchVictory()
+    {
+        if (language == CommentaryLanguage.Off) return;
+        string line = language == CommentaryLanguage.English
+            ? "Victory! What a sensational run chase!"
+            : "Jeet gayi hai team! Shandaar chase aur zabardast jeet!";
+        SpeakCustomImmediateLine(line);
+    }
+
+    public void PlayMatchDefeat()
+    {
+        if (language == CommentaryLanguage.Off) return;
+        string line = language == CommentaryLanguage.English
+            ? "Match over! They fall just short of the target!"
+            : "Match samapt! Target se thoda peeche reh gayi team!";
+        SpeakCustomImmediateLine(line);
+    }
+
+    public void PlayEndOfOver(int overNum, int overRuns, string nextBowler)
+    {
+        if (language == CommentaryLanguage.Off) return;
+        string line = language == CommentaryLanguage.English
+            ? $"End of over {overNum}, {overRuns} runs from it. {nextBowler} comes into the attack!"
+            : $"Over {overNum} samapt, {overRuns} runs aaye! Ab aaye hain {nextBowler}!";
+        SpeakCustomImmediateLine(line);
+    }
+
+    public void PlayFreeHit()
+    {
+        if (language == CommentaryLanguage.Off) return;
+        string line = language == CommentaryLanguage.English
+            ? "No ball! And the next delivery will be a Free Hit!"
+            : "No ball! Agli gend hogi Free Hit!";
+        SpeakCustomImmediateLine(line);
+    }
+
+    private void SpeakCustomImmediateLine(string line)
+    {
+        CurrentCommentaryLine = line;
+        OnCommentaryLineSpoken?.Invoke(line);
+        if (enableWindowsSpeechFallback) SpeakLineViaWindowsTts(line);
+    }
+
     public void EnqueueEvent(CommentaryEvent evt)
     {
         if (language == CommentaryLanguage.Off) return;

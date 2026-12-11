@@ -155,7 +155,10 @@ public class BatCollision : MonoBehaviour
             return;
         }
 
-        Vector3 bladeHalfExtents = new Vector3(0.078f, 0.31f, 0.048f);
+        bool isEasy = CricketGameManager.Instance != null && CricketGameManager.Instance.IsEasyMode;
+        Vector3 bladeHalfExtents = isEasy
+            ? new Vector3(0.078f * 1.35f, 0.31f, 0.048f * 1.35f) // 1.35x wider & deeper forgiving hitbox in Easy Mode
+            : new Vector3(0.078f, 0.31f, 0.048f);
         Vector3 bladeCenterLocal = new Vector3(0f, 0.30f, 0.01f);
         const float ballRadius = 0.044f; // 0.036m ball + 8mm smooth VR contact margin
         const int steps = 8;
@@ -248,12 +251,12 @@ public class BatCollision : MonoBehaviour
         }
 
         if (CricketLBWManager.Instance != null) CricketLBWManager.Instance.NotifyBatHit();
-        if (WalkInPlaceLocomotion.Instance != null) WalkInPlaceLocomotion.Instance.NotifyBatHit();
 
         BatHitZone hitZone = ClassifyHitZone(contactPoint);
 
+        bool isEasyMode = CricketGameManager.Instance != null && CricketGameManager.Instance.IsEasyMode;
         float restitution = sweetSpotRestitution;
-        float zoneExitSpeedMultiplier = 1.25f; // Sweet spot 1.25x power boost
+        float zoneExitSpeedMultiplier = isEasyMode ? 1.45f : 1.25f; // Easy: 1.45x boost, Hard: 1.25x boost
         float hapticAmplitude = 0.90f;
         float hapticDuration = 0.12f;
         float hapticFreqHz = 85f;
@@ -263,7 +266,7 @@ public class BatCollision : MonoBehaviour
         {
             case BatHitZone.SweetSpot:
                 restitution = sweetSpotRestitution;
-                zoneExitSpeedMultiplier = 1.25f;
+                zoneExitSpeedMultiplier = isEasyMode ? 1.45f : 1.25f;
                 hapticAmplitude = 0.90f;
                 hapticDuration = 0.12f;
                 hapticFreqHz = 85f;
@@ -321,7 +324,7 @@ public class BatCollision : MonoBehaviour
             float edgeSideSign = localContact.x >= 0f ? 1f : -1f;
             Vector3 lateralEdgeDir = transform.right * edgeSideSign;
             Vector3 grazingDir = (ballVelocity.normalized * 0.55f + lateralEdgeDir * 0.65f + Vector3.up * 0.22f).normalized;
-            float baseEdgeSpeed = Mathf.Max(8f, ballVelocity.magnitude) * zoneExitSpeedMultiplier;
+            float baseEdgeSpeed = Mathf.Clamp(Mathf.Max(8f, ballVelocity.magnitude) * zoneExitSpeedMultiplier, 8f, 30f);
             outVel = grazingDir * baseEdgeSpeed;
         }
         else
@@ -343,7 +346,7 @@ public class BatCollision : MonoBehaviour
                 Vector3 swingDir = batVelocityAtPoint.normalized;
                 Vector3 blendedDir = (normalFromBatToBall * 0.58f + swingDir * 0.42f).normalized;
                 float rawSpeed = (outVel.magnitude + batVelocityAtPoint.magnitude * 0.65f) * zoneExitSpeedMultiplier;
-                outVel = blendedDir * Mathf.Clamp(rawSpeed, 6.5f, 44f);
+                outVel = blendedDir * rawSpeed;
             }
             else
             {
@@ -355,12 +358,39 @@ public class BatCollision : MonoBehaviour
             {
                 outVel += normalFromBatToBall * 5.5f;
             }
+
+            // Clamp final post-hit exit velocity to realistic, VR-trackable cricket range (no 1-frame teleport glitches)
+            float minExitSpeed = (hitZone == BatHitZone.SweetSpot || batVelocityAtPoint.magnitude > 2.5f) ? 18f : 10f;
+            float maxExitSpeed = (hitZone == BatHitZone.SweetSpot) ? 42f : 34f;
+            float speedMag = outVel.magnitude;
+            if (speedMag > 0.001f)
+            {
+                outVel = (outVel / speedMag) * Mathf.Clamp(speedMag, minExitSpeed, maxExitSpeed);
+            }
         }
 
+        ballRb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+        ballRb.interpolation = RigidbodyInterpolation.Interpolate;
         ballRb.linearVelocity = outVel;
 
         Vector3 tangentialVel = relativeVelocity - (normalRelVel * normalFromBatToBall);
         ballRb.angularVelocity = Vector3.Cross(normalFromBatToBall, tangentialVel) * 10f;
+
+        // Guarantee ball mesh stays active/visible and enable post-hit white-gold trail immediately
+        ballObj.SetActive(true);
+        Renderer ballRend = ballObj.GetComponent<Renderer>();
+        if (ballRend != null) ballRend.enabled = true;
+
+        BallPhysics bp = ballObj.GetComponent<BallPhysics>();
+        if (bp != null)
+        {
+            bp.NotifyHitByBat(hitZone == BatHitZone.SweetSpot);
+        }
+
+        if (TemporalOcclusionManager.Instance != null)
+        {
+            TemporalOcclusionManager.Instance.NotifyBatHit(ballObj);
+        }
 
         BallOutcomeTracker tracker = ballObj.GetComponent<BallOutcomeTracker>();
         if (tracker != null)

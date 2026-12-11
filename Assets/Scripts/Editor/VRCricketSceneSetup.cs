@@ -270,6 +270,10 @@ public static class VRCricketSceneSetup
         batCol.batMass = 1.2f;
         batCol.sweetSpotRestitution = 0.68f;
         batCol.edgeRestitution = 0.35f;
+        if (batRoot.GetComponent<BatGroundTapFeedback>() == null)
+        {
+            batRoot.AddComponent<BatGroundTapFeedback>();
+        }
 
         // Blade
         GameObject blade = GameObject.CreatePrimitive(PrimitiveType.Cube);

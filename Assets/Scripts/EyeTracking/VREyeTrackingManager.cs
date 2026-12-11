@@ -89,9 +89,9 @@ public class VREyeTrackingManager : MonoBehaviour
     public bool simulatedAutoFixateValidationTargets = true;
 
     [Header("Foveated Rendering (OpenXR / URP)")]
-    public bool enableFoveatedRendering = false;
+    public bool enableFoveatedRendering = true;
     [Range(0f, 1f)]
-    public float foveatedRenderingLevel = 0.5f;
+    public float foveatedRenderingLevel = 0.65f;
 
     [Header("Gaze-Based UI Pointing & Dwell Selection")]
     [Tooltip("Enables selecting World-Space UI buttons via eye gaze dwell (recommended minimum 3.5-7.1 deg target size).")]

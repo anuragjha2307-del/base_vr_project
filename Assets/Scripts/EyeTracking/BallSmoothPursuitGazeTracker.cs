@@ -46,6 +46,7 @@ public class BallSmoothPursuitGazeTracker : MonoBehaviour
     public event Action<DeliveryPursuitSummary> OnDeliveryPursuitCompleted;
 
     private BallPhysics _trackedBall;
+    private float _ballScanTimer;
     private float _deliveryStartTime;
     private Vector3 _prevGazeDir;
     private float _prevSampleTime;
@@ -91,6 +92,10 @@ public class BallSmoothPursuitGazeTracker : MonoBehaviour
 
         if (_trackedBall == null)
         {
+            _ballScanTimer += Time.deltaTime;
+            if (_ballScanTimer < 0.1f) return;
+            _ballScanTimer = 0f;
+
             BallPhysics liveBall = FindActiveLiveBall();
             if (liveBall != null)
             {
@@ -168,7 +173,7 @@ public class BallSmoothPursuitGazeTracker : MonoBehaviour
         {
             var b = balls[i];
             if (b == null || !b.gameObject.activeInHierarchy) continue;
-            Rigidbody rb = b.GetComponent<Rigidbody>();
+            Rigidbody rb = b.Rb != null ? b.Rb : b.GetComponent<Rigidbody>();
             // Ball traveling from bowler (+Z) toward striker (-Z)
             if (rb != null && rb.linearVelocity.z < -4.0f && b.transform.position.z > 0.5f)
             {

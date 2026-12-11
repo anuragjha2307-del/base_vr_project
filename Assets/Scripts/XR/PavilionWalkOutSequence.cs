@@ -36,7 +36,16 @@ public class PavilionWalkOutSequence : MonoBehaviour
     private TwoHandedVRBat _vrBat;
     private GameObject _gatePromptCanvas;
     private GameObject _skipHudCanvas;
+    private GameObject _difficultyBoardCanvas;
     private GameObject _exitTriggerObj;
+    private Image _easyBtnImg;
+    private Image _hardBtnImg;
+    private Image _modeFreestyleImg;
+    private Image _mode1OvImg;
+    private Image _mode5OvImg;
+    private Image _mode10OvImg;
+    private Image _mode20OvImg;
+    private Text _modeSummaryText;
     private AudioSource _tunnelAmbienceSource;
     private bool _isWalking;
     private bool _crossedBoundaryRope;
@@ -94,8 +103,17 @@ public class PavilionWalkOutSequence : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (CricketGameManager.Instance != null)
+        {
+            CricketGameManager.Instance.OnDifficultyChanged -= OnDifficultyChanged;
+        }
+        if (MatchModeManager.Instance != null)
+        {
+            MatchModeManager.Instance.OnMatchStateChanged -= OnMatchModeStateChanged;
+        }
         if (_gatePromptCanvas != null) Destroy(_gatePromptCanvas);
         if (_skipHudCanvas != null) Destroy(_skipHudCanvas);
+        if (_difficultyBoardCanvas != null) Destroy(_difficultyBoardCanvas);
         if (_exitTriggerObj != null) Destroy(_exitTriggerObj);
         if (Instance == this) Instance = null;
     }
@@ -111,7 +129,172 @@ public class PavilionWalkOutSequence : MonoBehaviour
         CreatePavilionExitTrigger();
         StartTunnelEchoAmbience();
         BuildGatePromptUI();
+        BuildDifficultySelectionBoard();
         BuildSkipTeleportUI();
+    }
+
+    private void BuildDifficultySelectionBoard()
+    {
+        _difficultyBoardCanvas = new GameObject("Pavilion_Difficulty_Board");
+        // Positioned inside the Dressing Room next to the center bench / right of exit glass doors
+        _difficultyBoardCanvas.transform.position = pavilionSpawnPoint + new Vector3(3.8f, 1.48f, -1.85f);
+        _difficultyBoardCanvas.transform.rotation = Quaternion.Euler(0f, 118f, 0f);
+
+        Canvas canvas = _difficultyBoardCanvas.AddComponent<Canvas>();
+        canvas.renderMode = RenderMode.WorldSpace;
+        canvas.worldCamera = Camera.main;
+        _difficultyBoardCanvas.AddComponent<TrackedDeviceGraphicRaycaster>();
+
+        RectTransform rt = _difficultyBoardCanvas.GetComponent<RectTransform>();
+        rt.sizeDelta = new Vector2(760f, 620f);
+        rt.localScale = new Vector3(0.0025f, 0.0025f, 0.0025f);
+
+        GameObject bg = new GameObject("BG");
+        bg.transform.SetParent(_difficultyBoardCanvas.transform, false);
+        Image bgImg = bg.AddComponent<Image>();
+        bgImg.color = new Color(0.05f, 0.08f, 0.15f, 0.96f);
+        RectTransform bgRt = bg.GetComponent<RectTransform>();
+        bgRt.anchorMin = Vector2.zero;
+        bgRt.anchorMax = Vector2.one;
+        bgRt.offsetMin = Vector2.zero;
+        bgRt.offsetMax = Vector2.zero;
+
+        CreateText(_difficultyBoardCanvas.transform, "Header", new Vector2(0f, 266f), new Vector2(720f, 48f), 30, FontStyle.Bold, new Color(0.35f, 0.92f, 1f), "MATCH DIFFICULTY & FORMAT");
+
+        // EASY (NEWBIE MODE) Button + Description
+        GameObject easyBtnObj = CreateButtonWithImage(_difficultyBoardCanvas.transform, "EasyBtn", new Vector2(0f, 186f), new Vector2(660f, 64f),
+            new Color(0.133f, 0.773f, 0.369f), "EASY (NEWBIE MODE)", () =>
+            {
+                if (CricketGameManager.Instance != null) CricketGameManager.Instance.SetDifficulty(CricketGameManager.DifficultyMode.Easy);
+            }, 25);
+        _easyBtnImg = easyBtnObj.GetComponent<Image>();
+        CreateText(_difficultyBoardCanvas.transform, "EasyDesc", new Vector2(0f, 132f), new Vector2(680f, 36f), 16, FontStyle.Italic, new Color(0.82f, 0.95f, 0.86f),
+            "Slower bowling, forgiving bat sweet-spot & swing assist, relaxed fielders.");
+
+        // HARD (PRO / CURRENT MODE) Button + Description
+        GameObject hardBtnObj = CreateButtonWithImage(_difficultyBoardCanvas.transform, "HardBtn", new Vector2(0f, 70f), new Vector2(660f, 64f),
+            new Color(0.22f, 0.25f, 0.32f), "HARD (PRO / CURRENT MODE)", () =>
+            {
+                if (CricketGameManager.Instance != null) CricketGameManager.Instance.SetDifficulty(CricketGameManager.DifficultyMode.Hard);
+            }, 25);
+        _hardBtnImg = hardBtnObj.GetComponent<Image>();
+        CreateText(_difficultyBoardCanvas.transform, "HardDesc", new Vector2(0f, 16f), new Vector2(680f, 36f), 16, FontStyle.Italic, new Color(0.96f, 0.82f, 0.82f),
+            "Current realistic pace/spin, authentic bat physics, and aggressive pro fielders.");
+
+        // Game Mode Section: FREESTYLE | 1 OVER | 5 OVERS | 10 OVERS | 20 OVERS
+        CreateText(_difficultyBoardCanvas.transform, "ModeHeader", new Vector2(0f, -40f), new Vector2(700f, 40f), 25, FontStyle.Bold, new Color(1f, 0.82f, 0.22f), "SELECT GAME MODE (TARGET CHASE • 10 WICKETS)");
+
+        GameObject freeObj = CreateButtonWithImage(_difficultyBoardCanvas.transform, "ModeFreestyleBtn", new Vector2(-175f, -98f), new Vector2(320f, 58f),
+            new Color(0.18f, 0.22f, 0.28f), "FREESTYLE / PRACTICE", () =>
+            {
+                if (MatchModeManager.Instance != null) MatchModeManager.Instance.SelectGameMode(MatchModeManager.GameModeType.Freestyle);
+            }, 20);
+        _modeFreestyleImg = freeObj.GetComponent<Image>();
+
+        GameObject oneObj = CreateButtonWithImage(_difficultyBoardCanvas.transform, "Mode1OvBtn", new Vector2(175f, -98f), new Vector2(320f, 58f),
+            new Color(0.18f, 0.22f, 0.28f), "1 OVER (SUPER OVER)", () =>
+            {
+                if (MatchModeManager.Instance != null) MatchModeManager.Instance.SelectGameMode(MatchModeManager.GameModeType.Match1Over);
+            }, 20);
+        _mode1OvImg = oneObj.GetComponent<Image>();
+
+        GameObject fiveObj = CreateButtonWithImage(_difficultyBoardCanvas.transform, "Mode5OvBtn", new Vector2(-225f, -170f), new Vector2(210f, 58f),
+            new Color(0.18f, 0.22f, 0.28f), "5 OVERS", () =>
+            {
+                if (MatchModeManager.Instance != null) MatchModeManager.Instance.SelectGameMode(MatchModeManager.GameModeType.Match5Overs);
+            }, 21);
+        _mode5OvImg = fiveObj.GetComponent<Image>();
+
+        GameObject tenObj = CreateButtonWithImage(_difficultyBoardCanvas.transform, "Mode10OvBtn", new Vector2(0f, -170f), new Vector2(210f, 58f),
+            new Color(0.18f, 0.22f, 0.28f), "10 OVERS", () =>
+            {
+                if (MatchModeManager.Instance != null) MatchModeManager.Instance.SelectGameMode(MatchModeManager.GameModeType.Match10Overs);
+            }, 21);
+        _mode10OvImg = tenObj.GetComponent<Image>();
+
+        GameObject twentyObj = CreateButtonWithImage(_difficultyBoardCanvas.transform, "Mode20OvBtn", new Vector2(225f, -170f), new Vector2(210f, 58f),
+            new Color(0.18f, 0.22f, 0.28f), "20 OVERS (T20)", () =>
+            {
+                if (MatchModeManager.Instance != null) MatchModeManager.Instance.SelectGameMode(MatchModeManager.GameModeType.Match20Overs);
+            }, 20);
+        _mode20OvImg = twentyObj.GetComponent<Image>();
+
+        _modeSummaryText = CreateText(_difficultyBoardCanvas.transform, "ModeSummary", new Vector2(0f, -242f), new Vector2(700f, 52f), 20, FontStyle.Bold, new Color(0.85f, 0.96f, 1f),
+            "ACTIVE: FREESTYLE / NET PRACTICE");
+
+        if (CricketGameManager.Instance != null)
+        {
+            CricketGameManager.Instance.OnDifficultyChanged += OnDifficultyChanged;
+            RefreshDifficultyBoardVisuals(CricketGameManager.Instance.difficultyMode);
+        }
+        if (MatchModeManager.Instance != null)
+        {
+            MatchModeManager.Instance.OnMatchStateChanged += OnMatchModeStateChanged;
+            RefreshMatchModeBoardVisuals();
+        }
+    }
+
+    private void OnMatchModeStateChanged()
+    {
+        RefreshMatchModeBoardVisuals();
+    }
+
+    private void RefreshMatchModeBoardVisuals()
+    {
+        var mm = MatchModeManager.Instance;
+        if (mm == null) return;
+
+        Color activeGold = new Color(0.961f, 0.620f, 0.043f); // #F59E0B
+        Color inactiveSlate = new Color(0.180f, 0.220f, 0.278f); // #2E3847
+
+        if (_modeFreestyleImg != null) _modeFreestyleImg.color = mm.currentGameMode == MatchModeManager.GameModeType.Freestyle ? activeGold : inactiveSlate;
+        if (_mode1OvImg != null) _mode1OvImg.color = mm.currentGameMode == MatchModeManager.GameModeType.Match1Over ? activeGold : inactiveSlate;
+        if (_mode5OvImg != null) _mode5OvImg.color = mm.currentGameMode == MatchModeManager.GameModeType.Match5Overs ? activeGold : inactiveSlate;
+        if (_mode10OvImg != null) _mode10OvImg.color = mm.currentGameMode == MatchModeManager.GameModeType.Match10Overs ? activeGold : inactiveSlate;
+        if (_mode20OvImg != null) _mode20OvImg.color = mm.currentGameMode == MatchModeManager.GameModeType.Match20Overs ? activeGold : inactiveSlate;
+
+        if (_modeSummaryText != null)
+        {
+            _modeSummaryText.text = mm.IsMatchMode
+                ? (mm.IsSimulatingInnings ? mm.liveStatusNote : $"MATCH READY: {mm.ModeDisplayLabel} • TARGET {mm.targetRuns} RUNS")
+                : "ACTIVE: FREESTYLE / NET PRACTICE";
+        }
+    }
+
+    private void OnDifficultyChanged(CricketGameManager.DifficultyMode mode)
+    {
+        RefreshDifficultyBoardVisuals(mode);
+    }
+
+    private void RefreshDifficultyBoardVisuals(CricketGameManager.DifficultyMode mode)
+    {
+        if (_easyBtnImg != null)
+        {
+            _easyBtnImg.color = mode == CricketGameManager.DifficultyMode.Easy
+                ? new Color(0.133f, 0.773f, 0.369f) // #22C55E bright green
+                : new Color(0.18f, 0.22f, 0.28f);
+        }
+        if (_hardBtnImg != null)
+        {
+            _hardBtnImg.color = mode == CricketGameManager.DifficultyMode.Hard
+                ? new Color(0.937f, 0.267f, 0.267f) // #EF4444 bright red/orange
+                : new Color(0.18f, 0.22f, 0.28f);
+        }
+    }
+
+    private GameObject CreateButtonWithImage(Transform parent, string name, Vector2 pos, Vector2 size, Color bgCol, string label, UnityEngine.Events.UnityAction onClick, int fontSize)
+    {
+        GameObject obj = new GameObject(name);
+        obj.transform.SetParent(parent, false);
+        Image img = obj.AddComponent<Image>();
+        img.color = bgCol;
+        Button btn = obj.AddComponent<Button>();
+        btn.onClick.AddListener(onClick);
+        RectTransform rt = obj.GetComponent<RectTransform>();
+        rt.anchoredPosition = pos;
+        rt.sizeDelta = size;
+        CreateText(obj.transform, "Label", Vector2.zero, size, fontSize, FontStyle.Bold, Color.white, label);
+        return obj;
     }
 
     private void CreatePavilionExitTrigger()
@@ -223,59 +406,6 @@ public class PavilionWalkOutSequence : MonoBehaviour
             {
                 StartWalkOutToCrease();
             }
-        }
-    }
-
-    /// <summary>
-    /// Called by WalkInPlaceLocomotion when the VR player marches/jogs in place during WalkOut mode.
-    /// Advances XR Origin smoothly along the guided 3-point forward path (Dressing Room -> Gate -> Crease).
-    /// </summary>
-    public void AdvanceWalkOutByStep(float stepMeters)
-    {
-        if (!IsWalkOutActive || _xrOrigin == null || _isWalking || stepMeters <= 0.0001f) return;
-
-        if (_gatePromptCanvas != null && _gatePromptCanvas.activeSelf)
-        {
-            _gatePromptCanvas.SetActive(false);
-        }
-
-        if (!_doorsOpened)
-        {
-            _doorsOpened = true;
-            StartCoroutine(SwingOpenPavilionExitDoorsRoutine());
-        }
-
-        Vector3 pos = _xrOrigin.transform.position;
-        pos.y = 0f;
-        Vector3 creaseTarget = GetCreaseTargetPosition();
-        Vector3 activeWaypoint = pos.x < tunnelExitGatePoint.x - 0.5f ? tunnelExitGatePoint : creaseTarget;
-
-        Vector3 nextPos = Vector3.MoveTowards(pos, activeWaypoint, stepMeters);
-        nextPos.y = 0f;
-        _xrOrigin.transform.position = nextPos;
-
-        Vector3 moveDir = activeWaypoint - pos;
-        moveDir.y = 0f;
-        if (moveDir.sqrMagnitude > 0.001f)
-        {
-            Quaternion targetYaw = Quaternion.LookRotation(moveDir.normalized, Vector3.up);
-            _xrOrigin.transform.rotation = Quaternion.Slerp(_xrOrigin.transform.rotation, targetYaw, Time.deltaTime * 2.5f);
-        }
-
-        if (!_crossedBoundaryRope && nextPos.x >= boundaryRopeX)
-        {
-            _crossedBoundaryRope = true;
-            StopTunnelEchoAmbience();
-            if (CrowdAudioManager.Instance != null)
-            {
-                CrowdAudioManager.Instance.PlayWalkOutCheer();
-            }
-            AnimateDugoutTeammatesClapping();
-        }
-
-        if (Vector3.Distance(nextPos, creaseTarget) <= 0.65f)
-        {
-            OnReachCrease();
         }
     }
 

@@ -176,6 +176,7 @@ public static class VRCricketXRAutoConfig
         var openXRSettings = OpenXRSettings.GetSettingsForBuildTargetGroup(targetGroup);
         if (openXRSettings != null)
         {
+            openXRSettings.renderMode = OpenXRSettings.RenderMode.SinglePassInstanced;
             EditorUtility.SetDirty(openXRSettings);
         }
 

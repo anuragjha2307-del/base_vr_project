@@ -515,7 +515,7 @@ public static class PavilionPropBuilder
         var mr = obj.GetComponent<Renderer>();
         mr.sharedMaterial = mat;
         mr.shadowCastingMode = ShadowCastingMode.Off;
-        Object.Destroy(obj.GetComponent<Collider>());
+        SafeDestroy(obj.GetComponent<Collider>());
     }
 
     private static void CreateCylinderPart(Transform parent, string name, Vector3 pos, Quaternion rot, Vector3 scale, Material mat)
@@ -529,7 +529,14 @@ public static class PavilionPropBuilder
         var mr = obj.GetComponent<Renderer>();
         mr.sharedMaterial = mat;
         mr.shadowCastingMode = ShadowCastingMode.Off;
-        Object.Destroy(obj.GetComponent<Collider>());
+        SafeDestroy(obj.GetComponent<Collider>());
+    }
+
+    private static void SafeDestroy(UnityEngine.Object obj)
+    {
+        if (obj == null) return;
+        if (Application.isPlaying) Object.Destroy(obj);
+        else Object.DestroyImmediate(obj);
     }
 
     private static Material CreatePbrMat(string name, Color col, Texture2D tex, float smoothness, float metallic)

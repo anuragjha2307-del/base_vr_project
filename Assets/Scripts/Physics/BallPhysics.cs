@@ -73,9 +73,13 @@ public class BallPhysics : MonoBehaviour
     private Rigidbody _rb;
     private SphereCollider _collider;
     private AudioSource _audioSource;
+    private Renderer _renderer;
     private bool _hasPitched = false;
+    private bool _wasHitByBat = false;
+    private Vector3 _baseLocalScale = new Vector3(0.072f, 0.072f, 0.072f);
     private Vector3 _preBounceVelocity;
     private float _crossSectionalArea;
+    private static Camera _cachedMainCamera;
     private static Material _cachedLeatherMaterial;
     private static Material _cachedWhiteLeatherMaterial;
     private static Material _cachedTrailMaterial;
@@ -85,6 +89,7 @@ public class BallPhysics : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStaticCache()
     {
+        _cachedMainCamera = null;
         _cachedLeatherMaterial = null;
         _cachedWhiteLeatherMaterial = null;
         _cachedTrailMaterial = null;
@@ -100,6 +105,8 @@ public class BallPhysics : MonoBehaviour
         _rb = GetComponent<Rigidbody>();
         _collider = GetComponent<SphereCollider>();
         _audioSource = GetComponent<AudioSource>();
+        _renderer = GetComponent<Renderer>();
+        _baseLocalScale = transform.localScale.x > 0.001f ? transform.localScale : new Vector3(0.072f, 0.072f, 0.072f);
 
         if (_audioSource == null)
         {
@@ -114,15 +121,24 @@ public class BallPhysics : MonoBehaviour
 
     public void ApplyLeatherVisuals()
     {
-        bool isNightMatch = StadiumBuilder.Instance != null && StadiumBuilder.Instance.isNightMode;
-        Renderer rend = GetComponent<Renderer>();
-        if (rend != null)
+        if (_renderer == null) _renderer = GetComponent<Renderer>();
+        if (_renderer != null)
         {
-            rend.sharedMaterial = isNightMatch ? GetOrCreateWhiteLeatherMaterial() : GetOrCreateLeatherMaterial();
+            // Always use high-contrast red leather ball in both Day and Night Mode so floodlight glare never hides it
+            Material mat = GetOrCreateLeatherMaterial();
+            bool isNightMatch = StadiumBuilder.Instance != null && StadiumBuilder.Instance.isNightMode;
+            if (mat.HasProperty("_EmissionColor"))
+            {
+                mat.EnableKeyword("_EMISSION");
+                mat.SetColor("_EmissionColor", isNightMatch ? new Color(0.35f, 0.012f, 0.012f) : new Color(0.14f, 0.005f, 0.005f));
+            }
+            _renderer.sharedMaterial = mat;
+            _renderer.enabled = true;
+            _renderer.allowOcclusionWhenDynamic = false;
         }
 
         if (ballTrail == null) ballTrail = GetComponent<TrailRenderer>();
-        if (ballTrail != null)
+        if (ballTrail != null && !_wasHitByBat)
         {
             ballTrail.Clear();
             ballTrail.enabled = enableBallTrailInGameplay;
@@ -131,8 +147,8 @@ public class BallPhysics : MonoBehaviour
                 ballTrail.sharedMaterial = GetOrCreateTrailMaterial();
                 ballTrail.startWidth = 0.02f;
                 ballTrail.endWidth = 0.0f;
-                ballTrail.startColor = new Color(0.95f, 0.97f, 1.0f, 0.18f);
-                ballTrail.endColor = new Color(0.95f, 0.97f, 1.0f, 0.0f);
+                ballTrail.startColor = new Color(0.85f, 0.12f, 0.12f, 0.22f);
+                ballTrail.endColor = new Color(0.85f, 0.12f, 0.12f, 0.0f);
             }
         }
 
@@ -199,6 +215,13 @@ public class BallPhysics : MonoBehaviour
         mat.name = "CricketBallTrail_Mat";
         if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
         if (mat.HasProperty("_Color")) mat.SetColor("_Color", Color.white);
+        if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
+        if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", 0f);
+        if (mat.HasProperty("_SrcBlend")) mat.SetFloat("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+        if (mat.HasProperty("_DstBlend")) mat.SetFloat("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+        if (mat.HasProperty("_ZWrite")) mat.SetFloat("_ZWrite", 0f);
+        mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        mat.renderQueue = 3000;
         _cachedTrailMaterial = mat;
         return _cachedTrailMaterial;
     }
@@ -224,8 +247,8 @@ public class BallPhysics : MonoBehaviour
 
         float[,] heightMap = new float[width, height];
 
-        Color deepCrimson = new Color(0.36f, 0.015f, 0.015f, 1f);
-        Color cherryLeather = new Color(0.54f, 0.028f, 0.022f, 1f);
+        Color deepCrimson = new Color(0.56f, 0.012f, 0.012f, 1f);
+        Color cherryLeather = new Color(0.78f, 0.028f, 0.020f, 1f);
         Color stitchCream = new Color(0.86f, 0.78f, 0.66f, 1f);
         Color seamShadow = new Color(0.18f, 0.008f, 0.008f, 1f);
 
@@ -318,11 +341,11 @@ public class BallPhysics : MonoBehaviour
         }
         if (mat.HasProperty("_Smoothness"))
         {
-            mat.SetFloat("_Smoothness", 0.58f);
+            mat.SetFloat("_Smoothness", 0.26f);
         }
         if (mat.HasProperty("_Metallic"))
         {
-            mat.SetFloat("_Metallic", 0.04f);
+            mat.SetFloat("_Metallic", 0.02f);
         }
 
         _cachedLeatherMaterial = mat;
@@ -354,10 +377,10 @@ public class BallPhysics : MonoBehaviour
     /// </summary>
     public void ConfigurePhysicsProperties()
     {
-        // High-precision 120 Hz physics timestep for crisp fast-ball pitch contact
-        if (Time.fixedDeltaTime > 0.0085f)
+        // 90 Hz VR-synced physics timestep (prevents spiral-of-death lag while keeping Continuous Dynamic crisp)
+        if (Time.fixedDeltaTime > 0.0112f)
         {
-            Time.fixedDeltaTime = 0.008333f;
+            Time.fixedDeltaTime = 0.0111f;
         }
 
         if (_rb == null) _rb = GetComponent<Rigidbody>();
@@ -369,7 +392,8 @@ public class BallPhysics : MonoBehaviour
         _rb.linearDamping = 0.02f;
         _rb.angularDamping = 0.05f;
 
-        _collider.radius = ballRadius;
+        float scale = Mathf.Max(0.001f, transform.localScale.x);
+        _collider.radius = ballRadius / scale;
         _collider.sharedMaterial = GetOrCreateCricketPitchPhysicsMaterial();
         _crossSectionalArea = Mathf.PI * ballRadius * ballRadius;
     }
@@ -380,6 +404,12 @@ public class BallPhysics : MonoBehaviour
     public void Launch(Vector3 initialVelocity, Vector3 initialSpinAxis, float rpm)
     {
         _hasPitched = false;
+        _wasHitByBat = false;
+        transform.localScale = _baseLocalScale;
+        if (_collider != null)
+        {
+            _collider.radius = ballRadius / Mathf.Max(0.001f, _baseLocalScale.x);
+        }
         _rb.isKinematic = false;
         _rb.linearVelocity = initialVelocity;
 
@@ -393,6 +423,100 @@ public class BallPhysics : MonoBehaviour
         {
             ballTrail.Clear();
             ballTrail.enabled = enableBallTrailInGameplay;
+        }
+    }
+
+    /// <summary>
+    /// Guarantees the ball stays 100% visible with a crisp white-gold aerodynamic trail
+    /// after bat contact until fielded or crossing the boundary rope.
+    /// </summary>
+    public void NotifyHitByBat(bool isSweetSpot)
+    {
+        _wasHitByBat = true;
+        _hasPitched = true; // Prevent post-hit ground bounces from running delivery pitch-bounce override
+        gameObject.SetActive(true);
+
+        if (_renderer == null) _renderer = GetComponent<Renderer>();
+        if (_renderer != null)
+        {
+            _renderer.enabled = true;
+            _renderer.allowOcclusionWhenDynamic = false;
+        }
+
+        if (_rb != null)
+        {
+            _rb.isKinematic = false;
+            _rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            _rb.interpolation = RigidbodyInterpolation.Interpolate;
+        }
+
+        if (ballTrail == null) ballTrail = GetComponent<TrailRenderer>();
+        if (ballTrail == null) ballTrail = gameObject.AddComponent<TrailRenderer>();
+
+        ballTrail.sharedMaterial = GetOrCreateTrailMaterial();
+        ballTrail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        ballTrail.receiveShadows = false;
+        ballTrail.time = 0.45f;
+        ballTrail.minVertexDistance = 0.08f;
+        ballTrail.startWidth = 0.08f;
+        ballTrail.endWidth = 0.0f;
+
+        Gradient grad = new Gradient();
+        if (isSweetSpot)
+        {
+            grad.SetKeys(
+                new[]
+                {
+                    new GradientColorKey(Color.white, 0f),
+                    new GradientColorKey(new Color(1f, 0.843f, 0f), 0.45f),
+                    new GradientColorKey(new Color(1f, 0.843f, 0f), 1f)
+                },
+                new[]
+                {
+                    new GradientAlphaKey(0.80f, 0f),
+                    new GradientAlphaKey(0.45f, 0.45f),
+                    new GradientAlphaKey(0.0f, 1f)
+                }
+            );
+        }
+        else
+        {
+            grad.SetKeys(
+                new[]
+                {
+                    new GradientColorKey(Color.white, 0f),
+                    new GradientColorKey(new Color(0.902f, 0.933f, 0.973f), 0.45f),
+                    new GradientColorKey(new Color(1f, 0.843f, 0f), 1f)
+                },
+                new[]
+                {
+                    new GradientAlphaKey(0.80f, 0f),
+                    new GradientAlphaKey(0.35f, 0.45f),
+                    new GradientAlphaKey(0.0f, 1f)
+                }
+            );
+        }
+
+        ballTrail.colorGradient = grad;
+        ballTrail.Clear();
+        ballTrail.emitting = true;
+        ballTrail.enabled = true;
+    }
+
+    private void LateUpdate()
+    {
+        if (!_wasHitByBat || _rb == null || _rb.isKinematic) return;
+
+        if (_cachedMainCamera == null) _cachedMainCamera = Camera.main;
+        if (_cachedMainCamera == null) return;
+
+        float dist = Vector3.Distance(_cachedMainCamera.transform.position, transform.position);
+        float scaleMult = Mathf.Lerp(1.0f, 2.2f, Mathf.InverseLerp(12f, 65f, dist));
+        transform.localScale = _baseLocalScale * scaleMult;
+
+        if (_collider != null)
+        {
+            _collider.radius = ballRadius / Mathf.Max(0.001f, transform.localScale.x);
         }
     }
 
@@ -436,7 +560,7 @@ public class BallPhysics : MonoBehaviour
             collision.gameObject.name.Contains("Pitch") ||
             collision.gameObject.name.Contains("Ground"))
         {
-            if (!_hasPitched)
+            if (!_hasPitched && !_wasHitByBat)
             {
                 _hasPitched = true;
                 Vector3 pitchPt = collision.contactCount > 0 ? collision.GetContact(0).point : transform.position;

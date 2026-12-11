@@ -19,10 +19,11 @@ public class MatchTelemetryLogger : MonoBehaviour
     public int LoggedBallsCount { get; private set; }
 
     private const string CsvHeader =
-        "Timestamp_IST,Ball_Number,Over_Ball,Bowler_Type,Delivery_Length,Batsman_Stance," +
+        "Timestamp_IST,Ball_Number,Over_Ball,Difficulty_Mode,Bowler_Type,Delivery_Length,Batsman_Stance," +
         "Ball_Release_Speed_KMPH,Ball_PostBounce_Speed_KMPH,Pitch_Bounce_X,Pitch_Bounce_Z,Delivery_Line,Crease_Arrival_Height_M," +
         "Eye_Gaze_Target_At_Release,Ball_Tracking_Lock_Ratio_%,First_Eye_Fixation_Latency_MS,Avg_Gaze_Error_Deg," +
-        "Bat_Contact_Made,Bat_Swing_Speed_MPS,Bat_Contact_Zone,Shot_Power_Exit_Speed_KMPH,Shot_Launch_Angle_Deg,Shot_Direction_Zone,Ball_Outcome";
+        "Bat_Contact_Made,Bat_Swing_Speed_MPS,Bat_Contact_Zone,Shot_Power_Exit_Speed_KMPH,Shot_Launch_Angle_Deg,Shot_Direction_Zone,Ball_Outcome,DRS_Reviewed,Third_Umpire_Verdict," +
+        "Game_Mode,Target_Score,Runs_Needed,Balls_Remaining,Bowler_Name_Style,Match_Result";
 
     // Active ball state
     private bool _trackingBall;
@@ -31,6 +32,7 @@ public class MatchTelemetryLogger : MonoBehaviour
     private float _releaseTime;
     private int _ballNumber;
     private string _overBallStr;
+    private string _difficultyModeStr;
     private string _bowlerType;
     private string _deliveryLength;
     private string _batsmanStance;
@@ -56,13 +58,17 @@ public class MatchTelemetryLogger : MonoBehaviour
     private float _shotExitSpeedKmh;
     private float _shotLaunchAngleDeg;
     private string _shotDirectionZone;
+    private bool _drsReviewed;
+    private string _thirdUmpireVerdict;
 
     private readonly List<string> _writtenRows = new List<string>(128);
+    private static Camera _cachedMainCamera;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStatics()
     {
         Instance = null;
+        _cachedMainCamera = null;
     }
 
     private void Awake()
@@ -133,6 +139,7 @@ public class MatchTelemetryLogger : MonoBehaviour
         int completedBalls = gm != null ? gm.ballsBowled : _ballNumber;
         _ballNumber = completedBalls + 1;
         _overBallStr = $"{completedBalls / 6}.{(completedBalls % 6) + 1}";
+        _difficultyModeStr = (gm != null && gm.IsEasyMode) ? "Easy" : "Hard";
 
         _bowlerType = isSpin ? "Spin" : "Fast";
         _deliveryLength = length switch
@@ -168,6 +175,26 @@ public class MatchTelemetryLogger : MonoBehaviour
         _shotExitSpeedKmh = 0f;
         _shotLaunchAngleDeg = 0f;
         _shotDirectionZone = "None";
+        _drsReviewed = false;
+        _thirdUmpireVerdict = "None";
+    }
+
+    public void NotifyDRSOutcome(string verdict)
+    {
+        _drsReviewed = true;
+        _thirdUmpireVerdict = string.IsNullOrEmpty(verdict) ? "NONE" : verdict;
+        if (!string.IsNullOrEmpty(CurrentCsvFilePath) && _writtenRows.Count > 0)
+        {
+            // Update the most recently logged LBW row with the Third Umpire verdict
+            int last = _writtenRows.Count - 1;
+            string oldRow = _writtenRows[last];
+            int idx = oldRow.LastIndexOf(",False,None", StringComparison.Ordinal);
+            if (idx >= 0)
+            {
+                _writtenRows[last] = oldRow.Substring(0, idx) + $",True,{_thirdUmpireVerdict}";
+                ExportCsvAndNotify();
+            }
+        }
     }
 
     public void NotifyBallPitched(Vector3 pitchPt, float postBounceSpeedMs)
@@ -206,12 +233,23 @@ public class MatchTelemetryLogger : MonoBehaviour
         float arrivalHeight = _recordedCreaseHeight ? _creaseArrivalHeightM : 0f;
         float firstFixMs = _firstFixationLatencyMs >= 0f ? _firstFixationLatencyMs : -1f;
 
+        var mm = MatchModeManager.Instance;
+        string gameModeTag = mm != null ? mm.CsvGameModeTag : "Freestyle";
+        int targetScore = mm != null ? mm.targetRuns : 0;
+        int runsNeeded = mm != null ? mm.RunsNeeded : 0;
+        int ballsRem = mm != null ? mm.BallsRemaining : 0;
+        string bowlerNameStyle = (mm != null && mm.IsMatchMode)
+            ? $"{mm.CurrentBowler.bowlerName} ({mm.CurrentBowler.styleLabel})"
+            : _bowlerType;
+        string matchResult = mm != null ? mm.CsvMatchResult : "Freestyle";
+
         string row = string.Format(
             CultureInfo.InvariantCulture,
-            "{0},{1},{2},{3},{4},{5},{6:F2},{7:F2},{8:F3},{9:F3},{10},{11:F3},{12},{13:F1},{14:F1},{15:F2},{16},{17:F2},{18},{19:F2},{20:F1},{21},{22}",
+            "{0},{1},{2},{3},{4},{5},{6},{7:F2},{8:F2},{9:F3},{10:F3},{11},{12:F3},{13},{14:F1},{15:F1},{16:F2},{17},{18:F2},{19},{20:F2},{21:F1},{22},{23},{24},{25},{26},{27},{28},{29},{30},{31}",
             GetIstNow().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
             _ballNumber,
             _overBallStr,
+            _difficultyModeStr,
             _bowlerType,
             _deliveryLength,
             _batsmanStance,
@@ -231,7 +269,15 @@ public class MatchTelemetryLogger : MonoBehaviour
             _shotExitSpeedKmh,
             _shotLaunchAngleDeg,
             _shotDirectionZone,
-            outcome);
+            outcome,
+            _drsReviewed ? "True" : "False",
+            _thirdUmpireVerdict,
+            gameModeTag,
+            targetScore,
+            runsNeeded,
+            ballsRem,
+            bowlerNameStyle,
+            matchResult);
 
         _writtenRows.Add(row);
         LoggedBallsCount++;
@@ -360,7 +406,8 @@ public class MatchTelemetryLogger : MonoBehaviour
             return;
         }
 
-        Camera cam = Camera.main;
+        if (_cachedMainCamera == null) _cachedMainCamera = Camera.main;
+        Camera cam = _cachedMainCamera;
         if (cam != null)
         {
             origin = cam.transform.position;

@@ -36,8 +36,12 @@ public class BroadcastCameraRig : MonoBehaviour
     public int renderHeight = 720;
     [Tooltip("Throttled render rate so VR headset stays locked at 72-90 FPS.")]
     public float broadcastFps = 30f;
+    [Tooltip("Keep false in VR so ONLY the Main VR Stereo Camera renders by default. Toggle [C] or [M] on PC to enable broadcast cam.")]
+    public bool renderJumbotronLiveFeed = false;
     public DesktopViewMode desktopViewMode = DesktopViewMode.VRFirstPerson;
     public OverviewAngle activeOverviewAngle = OverviewAngle.BroadcastPitchView;
+
+    public bool IsBroadcastActive => renderJumbotronLiveFeed || desktopViewMode != DesktopViewMode.VRFirstPerson;
 
     [Header("Ball Tracking Camera Settings")]
     public float defaultFov = 55f;
@@ -79,8 +83,13 @@ public class BroadcastCameraRig : MonoBehaviour
         BuildOffscreenBroadcastCameras();
     }
 
+    private BallOutcomeTracker _trackedOutcome;
+    private float _ballScanTimer = 0f;
+
     private void Start()
     {
+        if (_overviewCam != null) _overviewCam.enabled = false;
+        if (_ballTrackerCam != null) _ballTrackerCam.enabled = false;
         AttachBroadcastScreenToJumbotron();
         BuildDesktopMonitorOverlay();
     }
@@ -96,17 +105,22 @@ public class BroadcastCameraRig : MonoBehaviour
 
     private void Update()
     {
-        bool cPressed = false;
+        bool togglePressed = false;
 #if ENABLE_INPUT_SYSTEM
-        if (Keyboard.current != null && Keyboard.current.cKey.wasPressedThisFrame) cPressed = true;
+        if (Keyboard.current != null && (Keyboard.current.cKey.wasPressedThisFrame || Keyboard.current.mKey.wasPressedThisFrame))
+            togglePressed = true;
 #endif
 #if ENABLE_LEGACY_INPUT_MANAGER
-        if (Input.GetKeyDown(KeyCode.C)) cPressed = true;
+        if (Input.GetKeyDown(KeyCode.C) || Input.GetKeyDown(KeyCode.M))
+            togglePressed = true;
 #endif
-        if (cPressed)
+        if (togglePressed)
         {
             CycleBroadcastAngle();
         }
+
+        // Only run secondary camera tracking & rendering when explicitly toggled on via [C]/[M] or renderJumbotronLiveFeed
+        if (!IsBroadcastActive) return;
 
         MonitorForBatHit();
         UpdateActiveCameraTransform();
@@ -166,6 +180,11 @@ public class BroadcastCameraRig : MonoBehaviour
 
     public void ShowInstantReplayTexture(Texture replayTex, string bannerLabel)
     {
+        ShowInstantReplayTexture(replayTex, bannerLabel, Color.white);
+    }
+
+    public void ShowInstantReplayTexture(Texture replayTex, string bannerLabel, Color bannerColor)
+    {
         _showingReplay = (replayTex != null);
         _replayTexture = replayTex;
         if (_jumbotronVideoDisplay != null)
@@ -173,7 +192,10 @@ public class BroadcastCameraRig : MonoBehaviour
         if (_desktopOverlayImage != null)
             _desktopOverlayImage.texture = _showingReplay ? _replayTexture : BroadcastRenderTexture;
         if (_jumbotronTagText != null)
+        {
             _jumbotronTagText.text = _showingReplay ? $"REPLAY 0.5x • {bannerLabel}" : "LIVE BROADCAST";
+            _jumbotronTagText.color = _showingReplay ? bannerColor : Color.white;
+        }
         if (_desktopOverlayLabel != null)
             _desktopOverlayLabel.text = _showingReplay ? $"INSTANT REPLAY 0.5x • {bannerLabel}  [C]" : "LIVE BROADCAST";
     }
@@ -294,14 +316,14 @@ public class BroadcastCameraRig : MonoBehaviour
     {
         if (_trackedHitBall != null)
         {
-            BallOutcomeTracker tr = _trackedHitBall.GetComponent<BallOutcomeTracker>();
-            bool finished = !_trackedHitBall.gameObject.activeInHierarchy || (tr != null && tr.IsFinalized);
+            bool finished = !_trackedHitBall.gameObject.activeInHierarchy || (_trackedOutcome != null && _trackedOutcome.IsFinalized);
             if (finished)
             {
                 _postBallReturnTimer += Time.deltaTime;
                 if (_postBallReturnTimer >= returnToOverviewDelay)
                 {
                     _trackedHitBall = null;
+                    _trackedOutcome = null;
                     IsTrackingHitBall = false;
                     _postBallReturnTimer = 0f;
                 }
@@ -309,14 +331,20 @@ public class BroadcastCameraRig : MonoBehaviour
             return;
         }
 
+        _ballScanTimer += Time.deltaTime;
+        if (_ballScanTimer < 0.15f) return;
+        _ballScanTimer = 0f;
+
         BallPhysics[] balls = FindObjectsByType<BallPhysics>(FindObjectsSortMode.None);
-        foreach (var b in balls)
+        for (int i = 0; i < balls.Length; i++)
         {
+            BallPhysics b = balls[i];
             if (b == null || b.Rb == null || b.Rb.isKinematic) continue;
             BallOutcomeTracker tr = b.GetComponent<BallOutcomeTracker>();
             if (tr != null && tr.touchedBat && !tr.IsFinalized)
             {
                 _trackedHitBall = b;
+                _trackedOutcome = tr;
                 IsTrackingHitBall = true;
                 _postBallReturnTimer = 0f;
                 _trackerVelocity = Vector3.zero;

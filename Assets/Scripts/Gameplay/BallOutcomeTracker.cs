@@ -189,7 +189,20 @@ public class BallOutcomeTracker : MonoBehaviour
 
         if (CricketGameManager.Instance != null)
         {
-            CricketGameManager.Instance.RegisterRuns(runs, banner, exitKmh, shotDistanceM, isLegal);
+            int totalRuns = runs;
+            bool legal = isLegal;
+            string finalBanner = banner;
+            if (isNoBall)
+            {
+                totalRuns += 1;
+                legal = false;
+                finalBanner = $"NO BALL (+1) & {banner} • FREE HIT!";
+                if (MatchModeManager.Instance != null)
+                {
+                    MatchModeManager.Instance.NotifyNoBallTriggered();
+                }
+            }
+            CricketGameManager.Instance.RegisterRuns(totalRuns, finalBanner, exitKmh, shotDistanceM, legal);
         }
 
         if (FieldingManager.Instance != null)
