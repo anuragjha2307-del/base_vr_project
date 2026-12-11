@@ -1,6 +1,6 @@
-# VR Cricket Simulator, Temporal Occlusion & Eye-Tracking Research Lab
+# VR Cricket Simulator, Match Chase, Temporal Occlusion & Eye-Tracking Research Lab
 
-A **Unity 6 (`6000.6.6f1`) + URP + OpenXR** Virtual Reality Cricket Simulator built for **Meta Quest 3S / PCVR / Vive Pro Eye / Quest Pro** (with full **XR Interaction Simulator** desktop fallback), featuring a Wankhede-style Day/Night international stadium, enclosed 3-Story Pavilion Dressing Room with **Walk-in-Place (WIP)** walk-out, 120 Hz ballistic pitch bounce & target-locked spin physics, two-handed V-grip batting with subtle swing assist, live Hinglish/English commentary & night fireworks, **Match Telemetry CSV Export**, a **Temporal Occlusion Visual Anticipation Training Lab** (*Müller et al., 2024*), and a **VR Eye-Tracking & Spatial Validation Lab** (*Schuetz & Fiehler, 2022*).
+A **Unity 6 (`6000.6.6f1`) + URP + OpenXR** Virtual Reality Cricket Simulator built for **Meta Quest 3S / PCVR / Vive Pro Eye / Quest Pro** (with full **XR Interaction Simulator** desktop fallback), featuring a VR-optimized **72–90 FPS** Wankhede-style Day/Night international stadium, enclosed 3-Story Pavilion Dressing Room with automatic exit bat-equip, complete **1 / 5 / 10 / 20 Overs Target Chase Match Mode** with 5-bowler ICC rotation, `90 Hz` ballistic pitch bounce & target-locked spin physics, two-handed `+Z` flat-face batting with ground-tap haptics/SFX, high-contrast saturated **Red Leather Cricket Ball** in both Day & Night modes with post-hit white/gold trail, **Third Umpire DRS (3D Hawkeye)** & unified instant replays, **32-column Match Telemetry CSV Export**, a **Temporal Occlusion Visual Anticipation Training Lab** (*Müller et al., 2024*), and a **VR Eye-Tracking & Spatial Validation Lab** (*Schuetz & Fiehler, 2022*).
 
 ---
 
@@ -10,120 +10,104 @@ A **Unity 6 (`6000.6.6f1`) + URP + OpenXR** Virtual Reality Cricket Simulator bu
 | :---: | :---: | :---: |
 | ![Stadium Outfield](docs/images/stadium_outfield.jpg) | ![Pavilion Dressing Room](docs/images/pavilion_dressing_room.jpg) | ![Indian Bowler](docs/images/indian_bowler_model.jpg) |
 
-### 7. Match Telemetry CSV Logger & Export/Exit UI (`MatchTelemetryLogger.cs`)
-- **Crash-Safe Per-Ball Telemetry ([`MatchTelemetryLogger.cs`](Assets/Scripts/Gameplay/MatchTelemetryLogger.cs)):**
-  - Automatically records every delivery (`Timestamp_IST`, `Ball_Number`, `Over_Ball`, `Bowler_Type`, `Delivery_Length`, `Batsman_Stance`, `Ball_Release_Speed_KMPH`, `Ball_PostBounce_Speed_KMPH`, `Pitch_Bounce_X/Z`, `Delivery_Line`, `Crease_Arrival_Height_M`, `Eye_Gaze_Target_At_Release`, `Ball_Tracking_Lock_Ratio_%`, `First_Eye_Fixation_Latency_MS`, `Avg_Gaze_Error_Deg`, `Bat_Contact_Made`, `Bat_Swing_Speed_MPS`, `Bat_Contact_Zone`, `Shot_Power_Exit_Speed_KMPH`, `Shot_Launch_Angle_Deg`, `Shot_Direction_Zone`, `Ball_Outcome`) into **`Desktop/CricketVR_MatchData/CricketVR_Telemetry_YYYYMMDD_HHMMSS.csv`**.
-- **VR Scoreboard `EXPORT CSV` & `EXIT` Buttons ([`VRScoreboardUI.cs`](Assets/Scripts/XR/VRScoreboardUI.cs)):**
-  - Clickable right below the Bowling Speed Meter to export CSV on demand or flush & quit cleanly.
+---
 
 ## Key Features
 
-### 1. Wankhede-Style Day & Night International Stadium + 3-Story Pavilion
-- **Procedural Stadium & Lighting ([`StadiumBuilder.cs`](Assets/Scripts/Environment/StadiumBuilder.cs), [`StadiumPyroAndLightShow.cs`](Assets/Scripts/Environment/StadiumPyroAndLightShow.cs)):**
-  - 10 mowed turf rings, 3 parallel clay pitches, 30-yard inner circle, white boundary rope, LED perimeter boards, curved louver concrete facade, cantilever steel truss roof, bowler's-end glass pavilion, matte-black sight screens, and live 3D Jumbotrons.
-  - **Day / Night Match Toggle (`[N]` or Jumbotron button):** Switches between crystal-clear Daytime sky (`Red Test Leather Ball`) and Deep Night Match mode (`White ODI/T20 Ball`) with 4 corner floodlight towers, glowing `6×4` HDR LED panels, additive volumetric light beam cones, Global Volume Bloom, and zero fog.
-  - **Night Match Fireworks & VR-Safe Floodlight Pulse:** On every **Six** or **Wicket** in Night Mode, 8 rim launchers fire multi-color chrysanthemum fireworks (`3.5s`) while the 4 floodlights & LED boards run a smooth `2.5 Hz` celebratory pulse (`3.0s`).
-- **3-Story Square-of-the-Wicket Pavilion & Dressing Room ([`PavilionPropBuilder.cs`](Assets/Scripts/Environment/PavilionPropBuilder.cs)):**
-  - Enclosed Players' Dressing Room with coffered ceiling, `#FFE4B5` spotlights, royal-blue carpet runner, tufted leather center bench with 3D batting gloves, walnut locker cubbies stocked with contoured 3D jerseys (`1`, `8`, `18`, `45`), helmets with wire grilles, ribbed 3D leg pads, willow bats, Home/Away dugouts, 1st-floor dressing balcony, and 2nd-floor angled broadcast commentary box.
-- **Modular Concrete Bleachers & Animated Crowd ([`ModularBleacherBuilder.cs`](Assets/Scripts/Environment/ModularBleacherBuilder.cs), [`ModularCrowdBuilder.cs`](Assets/Scripts/Environment/ModularCrowdBuilder.cs), [`CrowdAudioManager.cs`](Assets/Scripts/Gameplay/CrowdAudioManager.cs)):**
-  - `10,500+` GPU-instanced glossy royal-blue bucket seats with tempered glass guardrails, `~87%` seated LOD crowd with standing ovations, and match-reactive crowd audio + **Live Hinglish / English Commentary ([`CommentaryManager.cs`](Assets/Scripts/Gameplay/CommentaryManager.cs))** with smart audio ducking.
-- **Edit-Mode Scene Bake:** Run `VR Cricket → Bake Latest Stadium & UI Into Scene (Edit Mode)` in [`VRCricketSceneSetup.cs`](Assets/Scripts/Editor/VRCricketSceneSetup.cs) to save the stadium and Jumbotron UI permanently into `SampleScene.unity`.
+### 1. Complete VR Cricket Match Mode & Difficulty Selector (`MatchModeManager.cs`, `CricketGameManager.cs`, `PavilionWalkOutSequence.cs`)
+- **Two Distinct Game Modes:**
+  - **`FREESTYLE / PRACTICE`:** Unlimited net/match practice with instant delivery & speed control.
+  - **`MATCH MODE (1 / 5 / 10 / 20 OVERS TARGET CHASE)`:** Simulated 1st-innings AI opponent total (`IND vs AUS`, e.g., `1 Ov: 12–18 / 16–24`, `5 Ov: 45–60 / 58–78`, `10 Ov: 85–110 / 105–140`, `20 Ov: 155–185 / 180–225`), **10 Wickets** in hand, and 6 legal deliveries per over.
+- **5-Bowler ICC Rotation & Match Progression:**
+  - Rotates 5 distinct bowlers (`M. Starc #56` Left-Arm Fast, `P. Cummins #30` Right-Arm Fast, `N. Lyon #67` Off-Spinner, `A. Zampa #88` Leg-Spinner, `J. Hazlewood #38` Death Yorker Specialist) at the end of every over—strictly enforcing no consecutive overs by the same bowler, rotating strike on odd runs (`1`/`3`) & over ends, and switching `FieldingManager` between `Powerplay`, `Balanced`, and `DeathOvers`.
+  - **Extras & Free Hit:** `Wide` & `No-Ball` award `+1` run without incrementing legal ball count; a front-foot No-Ball arms **`FREE HIT!`** on the next delivery (protecting against `Bowled`, `Caught`, and `LBW`).
+- **Pavilion Setup Board & Live Jumbotron Chase HUD ([`VRScoreboardUI.cs`](Assets/Scripts/XR/VRScoreboardUI.cs)):**
+  - Inside the Pavilion Dressing Room, choose **`EASY (NEWBIE MODE)`** vs **`HARD (PRO)`** and **`FREESTYLE` / `1 OVER` / `5 OVERS` / `10 OVERS` / `20 OVERS`**.
+  - On the Jumbotron, view live `SCORE: Runs/Wickets (Max 10)`, `OVERS`, `TARGET`, `CRR / RRR`, `NEED X RUNS OFF Y BALLS`, active bowler, and **`DRS` reviews remaining**.
+  - On Chase Victory (`Runs >= Target`) or Match Loss / Tie, triggers Victory fireworks + celebratory commentary and shows the opaque **`Jumbotron_MatchFinale_Overlay`** (`TOP SHOT`, `4s/6s`, `Strike Rate`, **`PLAY AGAIN`**, and **`EXPORT CSV & EXIT`**).
 
-### 2. VR Batsman Avatar, Crease Lock & Two-Handed English Willow Bat
-- **OpenXR & Eye Gaze Auto-Config ([`VRCricketXRAutoConfig.cs`](Assets/Scripts/Editor/VRCricketXRAutoConfig.cs)):** Auto-configures `OpenXRLoader`, 7 controller interaction profiles, `EyeGazeInteraction` (`XR_EXT_eye_gaze_interaction`), `USE_INPUT_SYSTEM_POSE_CONTROL`, `USE_STICK_CONTROL_THUMBSTICKS`, and `InteractionLayer 31 = Teleport`.
-- **First-Person VR Batsman Avatar ([`VRBatsmanAvatarController.cs`](Assets/Scripts/XR/VRBatsmanAvatarController.cs), [`VRCricketPlayerRig.cs`](Assets/Scripts/XR/VRCricketPlayerRig.cs)):**
-  - Auto-height calibration (`5 ft – 6.5 ft`), Teal/White & Red/White kits (`[K]` toggle), ribbed leg pads (`BatsmanPad`), spiked shoes, animated VR controller batting gloves, and 1:1 room-scale XZ tracking with step-out crease detection (`isFrontFootOutOfCrease`).
-  - **Unobstructed Downward Vision:** Helmet, upper chest/collar, shoulders, and short sleeves are culled via `PlayerHead` Layer 14 from the VR Main Camera (`nearClipPlane = 0.15m`) with slimmed backward-offset torso alignment so the bat, gloves, and pitch are always clear when looking down.
-- **Sculpted English Willow Bat, `25°` Wrist Tilt & Subtle Swing Assist ([`CricketBatVisualBuilder.cs`](Assets/Scripts/XR/CricketBatVisualBuilder.cs), [`TwoHandedVRBat.cs`](Assets/Scripts/XR/TwoHandedVRBat.cs), [`BatCollision.cs`](Assets/Scripts/XR/BatCollision.cs)):**
-  - Zero-jitter `MovePosition`/`MoveRotation` follow with `25°` natural wrist tilt, dual-hand rotation blending, subtle skill-preserving `14 cm` swing assist during active swings (`> 3.5 m/s`), and 3 hit zones (**Sweet Spot `1.25x`**, **Blade Edge `0.65x`**, **Toe/Handle**) with dual-hand haptics.
-- **Pavilion Spawn, Walk-in-Place (WIP) Locomotion & Exit Auto-Equip ([`PavilionWalkOutSequence.cs`](Assets/Scripts/XR/PavilionWalkOutSequence.cs), [`WalkInPlaceLocomotion.cs`](Assets/Scripts/XR/WalkInPlaceLocomotion.cs)):**
-  - Player spawns inside the Dressing Room facing straight through the open double glass doors toward the pitch (`MatchOriginUpCameraForward`), marches in place (`1.5–3.5 Hz` head-bob + arm-swing boost) or clicks `WALK TO CREASE [ENTER]` / `SKIP [X]`, auto-equips the bat into the dominant VR hand on crossing `PavilionExitTrigger`, pauses WIP at the crease for 1:1 room-scale batting, and re-enables WIP after bat contact to run between wickets.
+### 2. Wankhede-Style Day/Night Stadium, 3-Story Pavilion & 72–90 FPS VR Optimization
+- **72–90 FPS URP + OpenXR Optimization ([`PC_RPAsset.asset`](Assets/Settings/PC_RPAsset.asset), [`VRCricketXRAutoConfig.cs`](Assets/Scripts/Editor/VRCricketXRAutoConfig.cs), [`StadiumBuilder.cs`](Assets/Scripts/Environment/StadiumBuilder.cs)):**
+  - Enforces **OpenXR `SinglePassInstanced`** rendering, `2x MSAA`, `1024px` Main-Light shadows (`45m`, `2` cascades, soft shadow quality `1`, additional light shadows disabled), disabled Depth/Opaque copy passes & SSAO, **Fixed Foveated Rendering (`0.65`)**, and `Time.fixedDeltaTime = 0.0111f` (`90 Hz`) physics.
+  - `CombineStaticChildrenByMaterial()` merges static stadium bleachers, bucket seats, tempered glass, fascia, and steel roof trusses into static sub-mesh batches (`ShadowCastingMode.Off` on bleachers/seats), paired with zero-`Animator` GPU-instanced crowd (`ModularCrowdBuilder.cs`) and throttled zero-allocation `Update()` loops across `FielderAI`, `FieldingManager`, `WicketKeeperController`, `BallSmoothPursuitGazeTracker`, and `MatchTelemetryLogger`.
+- **Day / Night Match Toggle (`[N]` or Jumbotron Button) & Fireworks ([`StadiumPyroAndLightShow.cs`](Assets/Scripts/Environment/StadiumPyroAndLightShow.cs)):**
+  - Switches between crisp Daytime lighting and Deep Night Match mode with 4 corner floodlight towers, glowing `6×4` HDR LED arrays, volumetric light beam cones, Global Volume Bloom, 8-launcher **Six/Wicket/Victory** fireworks, and **Live Hinglish / English Commentary ([`CommentaryManager.cs`](Assets/Scripts/Gameplay/CommentaryManager.cs))**.
+- **3-Story Pavilion & Dressing Room ([`PavilionPropBuilder.cs`](Assets/Scripts/Environment/PavilionPropBuilder.cs)):**
+  - Enclosed Players' Dressing Room with coffered ceiling, `#FFE4B5` spotlights, royal-blue carpet runner, tufted leather center bench with 3D gloves, walnut lockers stocked with contoured 3D jerseys (`1`, `8`, `18`, `45`), helmets with wire grilles, ribbed 3D leg pads, willow bats, Home/Away dugouts, 1st-floor balcony, and 2nd-floor commentary booth.
+- **Edit-Mode Scene Bake:** Run `VR Cricket → Bake Latest Stadium & UI Into Scene (Edit Mode)` in [`VRCricketSceneSetup.cs`](Assets/Scripts/Editor/VRCricketSceneSetup.cs).
 
-### 3. Adaptive AI Bowler, MS Dhoni Wicket Keeper & 9 Dynamic Fielders
-- **120 Hz Ballistic Pitch Bounce, Target-Locked Spin & Bowler Sync ([`BowlerAIAgent.cs`](Assets/Scripts/Gameplay/BowlerAIAgent.cs), [`BowlerController.cs`](Assets/Scripts/Gameplay/BowlerController.cs), [`BowlerAnimationSync.cs`](Assets/Scripts/Gameplay/BowlerAnimationSync.cs), [`BowlerVisualBuilder.cs`](Assets/Scripts/Gameplay/BowlerVisualBuilder.cs), [`BallSpawner.cs`](Assets/Scripts/Gameplay/BallSpawner.cs), [`BallPhysics.cs`](Assets/Scripts/Physics/BallPhysics.cs)):**
-  - Indian team-kit bowler (`Sky-Blue / Royal-Blue` + optional `.fbx`/`.glb` drop-in via [`BowlerModelImporter.cs`](Assets/Scripts/Editor/BowlerModelImporter.cs)), `14.0m` Fast / `5.0m` Spin run-up, `OnBowlerReleaseFrame` 12 o'clock apex release from `BowlerHandSocket`, `120 Hz` `ContinuousDynamic` physics with `CricketPitchMaterial` (`0.72` bounce), distinct arrival heights for Yorker (`0.10–0.28m`), Full (`0.45–0.70m`), Good (`0.85–1.15m`) & Bouncer (`1.45–1.85m`), target-locked single-impulse spin turn (`0.25–0.65m`), and zero red trajectory line clutter.
-- **3D MS Dhoni Style Wicket Keeper ([`MSDhoniKeeperBuilder.cs`](Assets/Scripts/Gameplay/MSDhoniKeeperBuilder.cs), [`WicketKeeperController.cs`](Assets/Scripts/Gameplay/WicketKeeperController.cs), [`WicketKeeperModelImporter.cs`](Assets/Scripts/Editor/WicketKeeperModelImporter.cs)):**
-  - Sculpted anatomical keeper (plus optional `.fbx`/`.glb` Humanoid drop-in in `Assets/Models/WicketKeeper/`), authentic `BehindStumps` depth (`12–14m` Fast / `1.4m` Spin, `OffSide ±0.35m` RH/LH), 2-bone IK ball tracking, dives, caught-behind, `0.14s` lightning stumpings, run-outs, and high-arc return throw lock (`IsReturningBallToBowler`).
-- **9 Distinct Stadium Fielders & Adaptive AI Captain ([`FieldingManager.cs`](Assets/Scripts/Gameplay/FieldingManager.cs), [`FielderAI.cs`](Assets/Scripts/Gameplay/FielderAI.cs), [`FielderVisualBuilder.cs`](Assets/Scripts/Gameplay/FielderVisualBuilder.cs)):**
-  - Powerplay / Balanced / Death presets (`[F]`) + VR laser drag-and-drop custom placement.
-  - Boundary fielders snapped to `boundaryRadius - 2.5m`; fast jog (`6.2 m/s`) & ball-intercept sprint (`8.2 m/s`); authentic Fast (`14.2m` / `15.2m` diagonal slip arc) & Spin (`2.8m` slip) depths.
-  - Adaptive AI Captain reacts to bowler delivery plans, 8-zone wagon-wheel boundary history, spin step-outs, 3-dot-ball ring squeezes, and RH/LH switches.
-  - **MCC Bowling Lock (`AreAllFieldersSet()`):** Bowler waits until all 9 fielders and keeper are settled before starting run-up.
+### 3. VR Batsman First-Person View, Two-Handed Bat, Ground Tap SFX & Red Ball Visibility
+- **Clean First-Person VR Vision ([`VRBatsmanAvatarController.cs`](Assets/Scripts/XR/VRBatsmanAvatarController.cs), [`VRLegPadsController.cs`](Assets/Scripts/XR/VRLegPadsController.cs), [`VRCricketPlayerRig.cs`](Assets/Scripts/XR/VRCricketPlayerRig.cs)):**
+  - Only the **two white batting gloves** and **held cricket bat** render to the VR Main Camera when looking down (`PlayerHead` Layer culling + disabled body/pad visual clutter), while invisible yaw-stabilized `BatsmanPad` colliders stay anchored at the crease for accurate LBW impact detection.
+- **Pavilion Spawn & Exit Auto-Equip ([`PavilionWalkOutSequence.cs`](Assets/Scripts/XR/PavilionWalkOutSequence.cs)):**
+  - Player spawns inside the Pavilion Dressing Room facing straight through the open double glass doors toward the center pitch (`WALK TO CREASE [ENTER]` or `SKIP [X]`), and the bat auto-equips into the dominant VR hand upon crossing `PavilionExitTrigger` *(Walk-in-Place locomotion removed for pure room-scale crease stability)*.
+- **Gimbal-Safe Two-Handed Bat & Ground Tap Feedback ([`CricketBatVisualBuilder.cs`](Assets/Scripts/XR/CricketBatVisualBuilder.cs), [`TwoHandedVRBat.cs`](Assets/Scripts/XR/TwoHandedVRBat.cs), [`BatCollision.cs`](Assets/Scripts/XR/BatCollision.cs), [`BatGroundTapFeedback.cs`](Assets/Scripts/XR/BatGroundTapFeedback.cs)):**
+  - Correct `+Z` flat willow hitting face forward toward the bowler with gimbal-safe `FromToRotation` two-hand grip, `25°` ergonomic wrist tilt, subtle `±12°` clamped swing assist (`14 cm` Hard / `30 cm` Easy), and clamped post-hit exit speeds (`18–42 m/s` SweetSpot, `8–30 m/s` Edge).
+  - **`BatGroundTapFeedback.cs`:** `BatToeSensor` (`0.04m` trigger) plays velocity-scaled willow-on-clay tap SFX (`0.25–0.85` volume) and crisp controller haptics (`0.25` amplitude, `0.04s`) when taking guard on pitch/ground surfaces, with `0.22s` cooldown and `> 0.03m` lift-reset anti-spam.
+- **High-Contrast Red Leather Ball & Post-Hit Trail ([`BallPhysics.cs`](Assets/Scripts/Physics/BallPhysics.cs), [`CricketBall.prefab`](Assets/Prefabs/CricketBall.prefab)):**
+  - Uses a rich saturated **Red Leather Cricket Ball** in both Day Mode and Night Mode (low-glare `_Smoothness = 0.26`, pure red `_EmissionColor`) so floodlight Bloom never washes the ball out to white.
+  - Keeps `TrailRenderer` off pre-hit, activates a transparent **White-to-Gold `TrailRenderer`** (`0.45s`, `0.08m -> 0.0m`) upon `OnBatHit`, enforces exact world collider radius (`ballRadius / scale`), scales smoothly with distance (`1.0x -> 2.2x`), disables Unity 6 `m_SmallMeshCulling`, and cancels Temporal Occlusion on bat contact.
 
-### 4. MCC 5-Step LBW Engine & Zero-Impact Broadcast / Highlight Cameras
-- **Authentic 5-Step MCC LBW Engine ([`LBWSystem.cs`](Assets/Scripts/Gameplay/LBWSystem.cs), [`CricketLBWManager.cs`](Assets/Scripts/Gameplay/CricketLBWManager.cs)):**
-  - Evaluates Bat-first exclusion, Pitching zone, Impact zone, ballistic Wicket-hitting prediction, and No-Ball/Free-Hit rules with hollow padded-foam thud SFX, VR controller haptics, `"HOWZAT!"` appeal, and Hawkeye 3-bar banner.
-- **Broadcast Camera Rig & Async Wicket Highlight Recorder ([`BroadcastCameraRig.cs`](Assets/Scripts/Gameplay/BroadcastCameraRig.cs), [`WicketHighlightRecorder.cs`](Assets/Scripts/Gameplay/WicketHighlightRecorder.cs)):**
-  - **100% Zero Impact on Main VR Camera** (`Stereo Target Eye = Both` untouched).
-  - Off-screen `30 FPS` `RenderTexture` cameras: `BroadcastOverviewCam` (Pitch / Stadium Drone / Side Stump views via **`[C]`** on desktop), `BallTrackerCam` (auto-tracks bat hits with dynamic zoom), and `HighlightSidePitchCam` (`6s` `AsyncGPUReadback` rolling buffer + `2s` post-wicket capture saved asynchronously to `persistentDataPath/Highlights/` + `0.5x` slow-motion Instant Replay on the Jumbotron).
+### 4. Adaptive AI Bowler, MS Dhoni Wicket Keeper & 9 Fielders with Pitch Keep-Out Zone
+- **Bowler Run-Up Sync & Target-Locked Physics ([`BowlerController.cs`](Assets/Scripts/Gameplay/BowlerController.cs), [`BowlerAnimationSync.cs`](Assets/Scripts/Gameplay/BowlerAnimationSync.cs), [`BowlerAIAgent.cs`](Assets/Scripts/Gameplay/BowlerAIAgent.cs), [`BallSpawner.cs`](Assets/Scripts/Gameplay/BallSpawner.cs)):**
+  - `14.0m` Fast / `5.0m` Spin run-up synced to `OnBowlerReleaseFrame` at the 12 o'clock apex from `BowlerHandSocket`, `ContinuousDynamic` pitch contact with distinct arrival heights (Yorker `0.10–0.28m`, Full `0.45–0.70m`, Good `0.85–1.15m`, Bouncer `1.45–1.85m`), target-locked single-impulse spin turn (`0.25–0.65m`), and zero red debug trajectory lines.
+- **MS Dhoni Style Wicket Keeper ([`WicketKeeperController.cs`](Assets/Scripts/Gameplay/WicketKeeperController.cs), [`MSDhoniKeeperBuilder.cs`](Assets/Scripts/Gameplay/MSDhoniKeeperBuilder.cs)):**
+  - Authentic `BehindStumps` depth (`12–14m` Fast / `1.4m` Spin), 2-bone IK tracking, dives, caught-behind, lightning stumpings, and `IsReturningBallToBowler` lock.
+- **9 Dynamic Fielders & Strict Pitch Keep-Out Zone ([`FieldingManager.cs`](Assets/Scripts/Gameplay/FieldingManager.cs), [`FielderAI.cs`](Assets/Scripts/Gameplay/FielderAI.cs)):**
+  - Reacts to bowler plan, 8-zone wagon-wheel boundary repeats, step-outs, 3-dot-ball squeezes, and RH/LH switches (`AreAllFieldersSet()` bowling lock).
+  - Hard **Pitch Keep-Out Zone** (`|X| < 5.5m`, `|Z| < 12.5m`) prevents any fielder from spawning on, standing on, or running across the 3 central clay pitch strips.
 
-### 5. Temporal Occlusion Training Lab (Müller et al., 2024)
+### 5. MCC 5-Step LBW, Third Umpire DRS (3D Hawkeye) & Unified Instant Replay
+- **Third Umpire DRS ([`LBWSystem.cs`](Assets/Scripts/Gameplay/LBWSystem.cs), [`CricketLBWManager.cs`](Assets/Scripts/Gameplay/CricketLBWManager.cs), [`ThirdUmpireDRSManager.cs`](Assets/Scripts/Gameplay/ThirdUmpireDRSManager.cs)):**
+  - Trigger via VR **T-Sign Gesture** (both hands raised & within `0.25m` for `0.6s`) or **`REVIEW LBW [T]`** button (`2` reviews per innings).
+  - Runs Front-Foot No-Ball check -> UltraEdge waveform -> 3D Hawkeye ball-tracking (Layer 15 visible on Jumbotron only), then **auto-hides the opaque DRS overlay after `3.5s`** or immediately on **`BOWL NEXT BALL`**.
+- **Zero-Impact Broadcast & Unified Highlights ([`BroadcastCameraRig.cs`](Assets/Scripts/Gameplay/BroadcastCameraRig.cs), [`MatchHighlightManager.cs`](Assets/Scripts/Gameplay/MatchHighlightManager.cs), [`WicketHighlightRecorder.cs`](Assets/Scripts/Gameplay/WicketHighlightRecorder.cs)):**
+  - Secondary broadcast & highlight capture cameras remain disabled by default in VR (`Only Main VR Camera renders`) and activate on demand via **`[C]` / `[M]`**, saving `0.5x` Jumbotron replays (`[P]` Replay Last) & async `.avi` highlight clips to `Highlights/`.
+
+### 6. Temporal Occlusion Training Lab (Müller et al., 2024)
 - **Occlusion & Replay ([`TemporalOcclusionManager.cs`](Assets/Scripts/Gameplay/TemporalOcclusionManager.cs), [`TemporalOcclusionTrainingUI.cs`](Assets/Scripts/XR/TemporalOcclusionTrainingUI.cs)):**
-  - Toggleable via **`[O]`** (hidden by default behind crease sightline).
-  - Supports `PreReleaseMinus80ms`, `AtRelease0ms`, `PostRelease80ms`, `PostRelease160ms`, and `PreBounce` occlusion windows, Perception-Only & Perception-Action modes, Point-Light Display, Above-Real-Time Speed (`1.25x`), Pressure Mode, and CSV export.
+  - Toggleable via **`[O]`** with `PreReleaseMinus80ms`, `AtRelease0ms`, `PostRelease80ms`, `PostRelease160ms`, and `PreBounce` windows, Perception-Only & Perception-Action modes, Point-Light Display, `1.25x` speed, Pressure Mode, and automatic post-hit occlusion cancellation.
 
-### 6. VR Eye-Tracking & Spatial Validation Lab (Schuetz & Fiehler, 2022)
-- **OpenXR Eye Gaze & Fallback Provider ([`VREyeTrackingManager.cs`](Assets/Scripts/EyeTracking/VREyeTrackingManager.cs)):**
-  - Reads **OpenXR `XR_EXT_eye_gaze_interaction` (`<EyeGaze>/pose`)** and binocular **`XR EyesData`** (Left, Right, and Combined/Cyclopean gaze origins, directions, and eye openness) on Vive Pro Eye / Quest Pro, with automatic **Head-Gaze Fallback** on Quest 3S / Desktop.
-  - Includes **Pupil-Based IPD Estimation (`mm`)**, **Vision Correction tagging** (`Uncorrected` / `Glasses` / `ContactLenses`), **Foveated Rendering** (`XRDisplaySubsystem.foveatedRenderingLevel` + `GazeAllowed`), and **Gaze-Based UI Dwell Selection** with `3.5°` minimum target angular size check.
-- **5-Point Calibration & 74-Target Spatial Validation ([`EyeTrackingValidationSuite.cs`](Assets/Scripts/EyeTracking/EyeTrackingValidationSuite.cs)):**
-  - **5-Point Calibration (`[F5]`):** Head-locked 5-point offset calibration with multi-session `calibration_reliability.csv` logging.
-  - **74-Target Protocol (`[F6]`)** + **Quick 12-Target Demo (`[F7]`):** `37` Far (`6.0m`, `±15°`) + `37` Near (`0.5m`, `±10°`) targets on a constant medium-gray (`#808080`) pupil-control backdrop (`0.1°` black dot on `0.5°` white disc, `2.0s` fixation with `0.5s` saccade skip, `0.2s` green confirmation, `1.0s` ISI).
-  - **Holmqvist Quality Metrics & FOV Heatmap:** Computes Spatial Accuracy (`°`), Precision SD (`°`), Inter-Sample RMS (`°`), Data Loss `%`, Repeated Samples `%`, outlier exclusion (`>= 5.0°` or `> 90%` repeated), Central vs Peripheral / Upper vs Lower FOV breakdown, and exports summary/raw CSVs + `fov_error_heatmap_*.png` to `Application.persistentDataPath/EyeTrackingData/`.
-- **Ball Smooth-Pursuit Gaze Tracker & VR Lab UI ([`BallSmoothPursuitGazeTracker.cs`](Assets/Scripts/EyeTracking/BallSmoothPursuitGazeTracker.cs), [`EyeTrackingLabUI.cs`](Assets/Scripts/EyeTracking/EyeTrackingLabUI.cs)):**
-  - Automatically tracks gaze error on every bowled ball from release to pre-impact (`last 150ms`), Time-on-Ball `%` (`<= 3.5°`), and peak pursuit angular velocity (`°/s`), exporting `ball_smooth_pursuit_*.csv`.
-  - Toggleable VR World-Space Lab Panel via **`[Y]`** or the Jumbotron **`EYE LAB [Y]`** button.
+### 7. VR Eye-Tracking & Spatial Validation Lab (Schuetz & Fiehler, 2022)
+- **OpenXR Eye Gaze, Head-Gaze Cone & Validation ([`VREyeTrackingManager.cs`](Assets/Scripts/EyeTracking/VREyeTrackingManager.cs), [`EyeTrackingValidationSuite.cs`](Assets/Scripts/EyeTracking/EyeTrackingValidationSuite.cs), [`BallSmoothPursuitGazeTracker.cs`](Assets/Scripts/EyeTracking/BallSmoothPursuitGazeTracker.cs), [`EyeTrackingLabUI.cs`](Assets/Scripts/EyeTracking/EyeTrackingLabUI.cs)):**
+  - Supports OpenXR `XR_EXT_eye_gaze_interaction` + binocular `EyesData` with subtle Head-Gaze cone assist & Simulated Eye Gaze fallback, **5-Point Calibration (`[F5]`)**, **74-Target / 12-Target Spatial Validation (`[F6]` / `[F7]`)**, Holmqvist metrics, FOV error heatmap PNGs, and ball smooth-pursuit CSV logging (`[Y]`).
 
-### 7. Match Telemetry CSV Logger & Export/Exit UI (`MatchTelemetryLogger.cs`)
-- **Crash-Safe Per-Ball Telemetry ([`MatchTelemetryLogger.cs`](Assets/Scripts/Gameplay/MatchTelemetryLogger.cs)):**
-  - Automatically records every delivery (`Timestamp_IST`, `Ball_Number`, `Over_Ball`, `Bowler_Type`, `Delivery_Length`, `Batsman_Stance`, `Ball_Release_Speed_KMPH`, `Ball_PostBounce_Speed_KMPH`, `Pitch_Bounce_X/Z`, `Delivery_Line`, `Crease_Arrival_Height_M`, `Eye_Gaze_Target_At_Release`, `Ball_Tracking_Lock_Ratio_%`, `First_Eye_Fixation_Latency_MS`, `Avg_Gaze_Error_Deg`, `Bat_Contact_Made`, `Bat_Swing_Speed_MPS`, `Bat_Contact_Zone`, `Shot_Power_Exit_Speed_KMPH`, `Shot_Launch_Angle_Deg`, `Shot_Direction_Zone`, `Ball_Outcome`) into **`Desktop/CricketVR_MatchData/CricketVR_Telemetry_YYYYMMDD_HHMMSS.csv`**.
-- **VR Scoreboard `EXPORT CSV` & `EXIT` Buttons ([`VRScoreboardUI.cs`](Assets/Scripts/XR/VRScoreboardUI.cs)):**
-  - Clickable right below the Bowling Speed Meter to export CSV on demand or flush & quit cleanly.
+### 8. Extended 32-Column Match Telemetry CSV Logger (`MatchTelemetryLogger.cs`)
+- **Crash-Safe Per-Ball CSV ([`MatchTelemetryLogger.cs`](Assets/Scripts/Gameplay/MatchTelemetryLogger.cs)):**
+  - Writes every ball incrementally to **`Desktop/CricketVR_MatchData/CricketVR_Telemetry_YYYYMMDD_HHMMSS.csv`**:
+    `Timestamp_IST`, `Ball_Number`, `Over_Ball`, `Difficulty_Mode`, `Bowler_Type`, `Delivery_Length`, `Batsman_Stance`, `Ball_Release_Speed_KMPH`, `Ball_PostBounce_Speed_KMPH`, `Pitch_Bounce_X`, `Pitch_Bounce_Z`, `Delivery_Line`, `Crease_Arrival_Height_M`, `Eye_Gaze_Target_At_Release`, `Ball_Tracking_Lock_Ratio_%`, `First_Eye_Fixation_Latency_MS`, `Avg_Gaze_Error_Deg`, `Bat_Contact_Made`, `Bat_Swing_Speed_MPS`, `Bat_Contact_Zone`, `Shot_Power_Exit_Speed_KMPH`, `Shot_Launch_Angle_Deg`, `Shot_Direction_Zone`, `Ball_Outcome`, `DRS_Reviewed`, `Third_Umpire_Verdict`, `Game_Mode`, `Target_Score`, `Runs_Needed`, `Balls_Remaining`, `Bowler_Name_Style`, `Match_Result`.
+- **Scoreboard Controls:** Click **`EXPORT CSV`** or **`EXIT`** on the Speed Meter Stand (or **`EXPORT CSV & EXIT`** on the Match Finale overlay).
+
+---
 
 ## Controls
 
 | Action | VR (Quest / OpenXR) | PC / Simulator |
-| ### 7. Match Telemetry CSV Logger & Export/Exit UI (`MatchTelemetryLogger.cs`)
-- **Crash-Safe Per-Ball Telemetry ([`MatchTelemetryLogger.cs`](Assets/Scripts/Gameplay/MatchTelemetryLogger.cs)):**
-  - Automatically records every delivery (`Timestamp_IST`, `Ball_Number`, `Over_Ball`, `Bowler_Type`, `Delivery_Length`, `Batsman_Stance`, `Ball_Release_Speed_KMPH`, `Ball_PostBounce_Speed_KMPH`, `Pitch_Bounce_X/Z`, `Delivery_Line`, `Crease_Arrival_Height_M`, `Eye_Gaze_Target_At_Release`, `Ball_Tracking_Lock_Ratio_%`, `First_Eye_Fixation_Latency_MS`, `Avg_Gaze_Error_Deg`, `Bat_Contact_Made`, `Bat_Swing_Speed_MPS`, `Bat_Contact_Zone`, `Shot_Power_Exit_Speed_KMPH`, `Shot_Launch_Angle_Deg`, `Shot_Direction_Zone`, `Ball_Outcome`) into **`Desktop/CricketVR_MatchData/CricketVR_Telemetry_YYYYMMDD_HHMMSS.csv`**.
-- **VR Scoreboard `EXPORT CSV` & `EXIT` Buttons ([`VRScoreboardUI.cs`](Assets/Scripts/XR/VRScoreboardUI.cs)):**
-  - Clickable right below the Bowling Speed Meter to export CSV on demand or flush & quit cleanly. | ### 7. Match Telemetry CSV Logger & Export/Exit UI (`MatchTelemetryLogger.cs`)
-- **Crash-Safe Per-Ball Telemetry ([`MatchTelemetryLogger.cs`](Assets/Scripts/Gameplay/MatchTelemetryLogger.cs)):**
-  - Automatically records every delivery (`Timestamp_IST`, `Ball_Number`, `Over_Ball`, `Bowler_Type`, `Delivery_Length`, `Batsman_Stance`, `Ball_Release_Speed_KMPH`, `Ball_PostBounce_Speed_KMPH`, `Pitch_Bounce_X/Z`, `Delivery_Line`, `Crease_Arrival_Height_M`, `Eye_Gaze_Target_At_Release`, `Ball_Tracking_Lock_Ratio_%`, `First_Eye_Fixation_Latency_MS`, `Avg_Gaze_Error_Deg`, `Bat_Contact_Made`, `Bat_Swing_Speed_MPS`, `Bat_Contact_Zone`, `Shot_Power_Exit_Speed_KMPH`, `Shot_Launch_Angle_Deg`, `Shot_Direction_Zone`, `Ball_Outcome`) into **`Desktop/CricketVR_MatchData/CricketVR_Telemetry_YYYYMMDD_HHMMSS.csv`**.
-- **VR Scoreboard `EXPORT CSV` & `EXIT` Buttons ([`VRScoreboardUI.cs`](Assets/Scripts/XR/VRScoreboardUI.cs)):**
-  - Clickable right below the Bowling Speed Meter to export CSV on demand or flush & quit cleanly. | ### 7. Match Telemetry CSV Logger & Export/Exit UI (`MatchTelemetryLogger.cs`)
-- **Crash-Safe Per-Ball Telemetry ([`MatchTelemetryLogger.cs`](Assets/Scripts/Gameplay/MatchTelemetryLogger.cs)):**
-  - Automatically records every delivery (`Timestamp_IST`, `Ball_Number`, `Over_Ball`, `Bowler_Type`, `Delivery_Length`, `Batsman_Stance`, `Ball_Release_Speed_KMPH`, `Ball_PostBounce_Speed_KMPH`, `Pitch_Bounce_X/Z`, `Delivery_Line`, `Crease_Arrival_Height_M`, `Eye_Gaze_Target_At_Release`, `Ball_Tracking_Lock_Ratio_%`, `First_Eye_Fixation_Latency_MS`, `Avg_Gaze_Error_Deg`, `Bat_Contact_Made`, `Bat_Swing_Speed_MPS`, `Bat_Contact_Zone`, `Shot_Power_Exit_Speed_KMPH`, `Shot_Launch_Angle_Deg`, `Shot_Direction_Zone`, `Ball_Outcome`) into **`Desktop/CricketVR_MatchData/CricketVR_Telemetry_YYYYMMDD_HHMMSS.csv`**.
-- **VR Scoreboard `EXPORT CSV` & `EXIT` Buttons ([`VRScoreboardUI.cs`](Assets/Scripts/XR/VRScoreboardUI.cs)):**
-  - Clickable right below the Bowling Speed Meter to export CSV on demand or flush & quit cleanly. |
-| Grab Bat (1-Hand / 2-Hand) | Left / Right **Grip** | Click `HOLD BAT [G]` or press **`G`** |
-| Swing / Hit Ball | Swing controller(s) naturally | Move mouse / simulator hands |
-| Bowl Next Ball | Click `BOWL NEXT [SPACE]` on Jumbotron | **`Space`** or **`B`** |
-| Fast / Spin Bowler | Click `FAST BOWLER` / `SPIN BOWLER [S]` | **`S`** |
-| Toggle AI Bowler | Click `AI [A]` on Jumbotron | **`A`** |
-| Cycle Fielding Preset | Click `FIELDING` on Jumbotron | **`F`** |
-| Toggle Day / Night Match | Click `MODE: DAY/NIGHT` on Jumbotron | **`N`** |
-| Take Guard / Recenter | Click `TAKE GUARD [R]` on Jumbotron | **`R`** |
-| Switch RH / LH Stance | Click `SWITCH RH/LH` on Jumbotron | Click `SWITCH RH/LH` |
-| Toggle Batsman Kit Color | — | **`K`** |
-| Switch Broadcast Desktop Cam | — | **`C`** |
-| Toggle Desktop Monitor Cam | — | **`M`** |
-| Toggle Temporal Occlusion Stand | — | **`O`** |
-| Toggle Eye-Tracking Lab Panel | Click `EYE LAB [Y]` on Jumbotron | **`Y`** |
-| 5-Pt Eye Calibration / 74-Pt / 12-Pt / Sim Gaze | Click buttons in Eye Lab Panel | **`F5`** / **`F6`** / **`F7`** / **`F8`** |
-| Walk Out / Teleport to Crease / WIP Sim | Click prompt or march in place | **`Enter`** / **`X`** / **`Shift + W`** |
-| Export Match Telemetry CSV / Exit | Click `EXPORT CSV` / `EXIT` on Speed Stand | Click buttons |
+| :--- | :--- | :--- |
+| **Select Difficulty & Match Format** | Click `EASY / HARD` & `FREESTYLE / 1 / 5 / 10 / 20 OVERS` in Dressing Room | Click Pavilion Board or `MODE:` on Jumbotron |
+| **Walk Out / Skip to Crease** | Click `WALK TO CREASE` / `SKIP` button | **`Enter`** / **`X`** |
+| **Grab Bat (1-Hand / 2-Hand)** | Left / Right **Grip** | Click `HOLD BAT [G]` or press **`G`** |
+| **Swing / Hit Ball** | Swing controller(s) naturally | Move mouse / XR Simulator hands |
+| **Bowl Next Ball** | Click `BOWL NEXT [SPACE]` on Jumbotron | **`Space`** or **`B`** |
+| **Fast / Spin Bowler** | Click `FAST BOWLER` / `SPIN BOWLER [S]` | **`S`** |
+| **Toggle AI Bowler / Cycle Preset** | Click `AI [A]` or Preset button | **`A`** / **`T`** (`1`–`5` presets) |
+| **Cycle Fielding Preset** | Click `FIELDING` on Jumbotron | **`F`** |
+| **Third Umpire DRS Review** | Raise & cross both controllers (**T-Sign**) or click `REVIEW LBW [T]` | **`T`** |
+| **Replay Last Highlight** | Click `REPLAY LAST [P]` on Jumbotron | **`P`** |
+| **Toggle Day / Night Match** | Click `MODE: DAY/NIGHT` on Jumbotron | **`N`** |
+| **Take Guard / Switch RH-LH** | Click `TAKE GUARD [R]` / `SWITCH RH/LH` | **`R`** / Click `SWITCH RH/LH` |
+| **Toggle Desktop Broadcast Cam** | — | **`C`** / **`M`** |
+| **Toggle Temporal Occlusion Lab** | — | **`O`** |
+| **Toggle Eye-Tracking Lab Panel** | Click `EYE LAB [Y]` on Jumbotron | **`Y`** |
+| **5-Pt Calib / 74-Pt / 12-Pt / Sim Gaze** | Click buttons in Eye Lab Panel | **`F5`** / **`F6`** / **`F7`** / **`F8`** |
+| **Export Telemetry CSV / Exit** | Click `EXPORT CSV` / `EXIT` on Speed Stand | Click buttons |
 
-### 7. Match Telemetry CSV Logger & Export/Exit UI (`MatchTelemetryLogger.cs`)
-- **Crash-Safe Per-Ball Telemetry ([`MatchTelemetryLogger.cs`](Assets/Scripts/Gameplay/MatchTelemetryLogger.cs)):**
-  - Automatically records every delivery (`Timestamp_IST`, `Ball_Number`, `Over_Ball`, `Bowler_Type`, `Delivery_Length`, `Batsman_Stance`, `Ball_Release_Speed_KMPH`, `Ball_PostBounce_Speed_KMPH`, `Pitch_Bounce_X/Z`, `Delivery_Line`, `Crease_Arrival_Height_M`, `Eye_Gaze_Target_At_Release`, `Ball_Tracking_Lock_Ratio_%`, `First_Eye_Fixation_Latency_MS`, `Avg_Gaze_Error_Deg`, `Bat_Contact_Made`, `Bat_Swing_Speed_MPS`, `Bat_Contact_Zone`, `Shot_Power_Exit_Speed_KMPH`, `Shot_Launch_Angle_Deg`, `Shot_Direction_Zone`, `Ball_Outcome`) into **`Desktop/CricketVR_MatchData/CricketVR_Telemetry_YYYYMMDD_HHMMSS.csv`**.
-- **VR Scoreboard `EXPORT CSV` & `EXIT` Buttons ([`VRScoreboardUI.cs`](Assets/Scripts/XR/VRScoreboardUI.cs)):**
-  - Clickable right below the Bowling Speed Meter to export CSV on demand or flush & quit cleanly.
+---
 
 ## Tech Stack & Project Structure
 
 - **Unity Version:** `6000.6.6f1`
-- **Render Pipeline:** Universal Render Pipeline (`17.6.0`, Forward Rendering for Single-Pass Instanced XR)
+- **Render Pipeline:** Universal Render Pipeline (`17.6.0`, Forward Rendering, `SinglePassInstanced` XR Stereo, `2x MSAA`, `FFR 0.65`)
 - **XR Stack:** `com.unity.xr.openxr` `1.18.0`, `com.unity.xr.management` `4.7.0`, `com.unity.xr.interaction.toolkit` `3.6.1`, `com.unity.inputsystem` `1.20.0`
 
 ```text
@@ -136,13 +120,16 @@ Assets/
 │   └── SampleScene.unity
 ├── Scripts/
 │   ├── Editor/
+│   │   ├── BowlerModelImporter.cs
 │   │   ├── VRCricketSceneSetup.cs
 │   │   ├── VRCricketXRAutoConfig.cs
 │   │   └── WicketKeeperModelImporter.cs
 │   ├── Environment/
 │   │   ├── ModularBleacherBuilder.cs
 │   │   ├── ModularCrowdBuilder.cs
-│   │   └── StadiumBuilder.cs
+│   │   ├── PavilionPropBuilder.cs
+│   │   ├── StadiumBuilder.cs
+│   │   └── StadiumPyroAndLightShow.cs
 │   ├── EyeTracking/
 │   │   ├── BallSmoothPursuitGazeTracker.cs
 │   │   ├── EyeTrackingLabUI.cs
@@ -152,9 +139,11 @@ Assets/
 │   │   ├── BallOutcomeTracker.cs
 │   │   ├── BallSpawner.cs
 │   │   ├── BowlerAIAgent.cs
+│   │   ├── BowlerAnimationSync.cs
 │   │   ├── BowlerController.cs
 │   │   ├── BowlerVisualBuilder.cs
 │   │   ├── BroadcastCameraRig.cs
+│   │   ├── CommentaryManager.cs
 │   │   ├── CricketGameManager.cs
 │   │   ├── CricketLBWManager.cs
 │   │   ├── CricketSceneBootstrapper.cs
@@ -164,8 +153,12 @@ Assets/
 │   │   ├── FieldingManager.cs
 │   │   ├── LBWSystem.cs
 │   │   ├── MSDhoniKeeperBuilder.cs
+│   │   ├── MatchHighlightManager.cs
+│   │   ├── MatchModeManager.cs
+│   │   ├── MatchTelemetryLogger.cs
 │   │   ├── StumpsController.cs
 │   │   ├── TemporalOcclusionManager.cs
+│   │   ├── ThirdUmpireDRSManager.cs
 │   │   ├── WicketHighlightRecorder.cs
 │   │   └── WicketKeeperController.cs
 │   ├── Physics/
@@ -173,12 +166,14 @@ Assets/
 │   └── XR/
 │       ├── AdjustVRMenuDisplay.cs
 │       ├── BatCollision.cs
+│       ├── BatGroundTapFeedback.cs
 │       ├── BatImpactHapticFeedback.cs
 │       ├── BatSoundImpact.cs
 │       ├── BatSwingController.cs
 │       ├── BatSwingInstance.cs
 │       ├── CricketBatVisualBuilder.cs
 │       ├── HeavyBallImpactFeel.cs
+│       ├── PavilionWalkOutSequence.cs
 │       ├── PhysicsBasedVRBatTracker.cs
 │       ├── TemporalOcclusionTrainingUI.cs
 │       ├── TwoHandedVRBat.cs
@@ -191,11 +186,7 @@ Assets/
     └── PC_RPAsset.asset
 ```
 
-### 7. Match Telemetry CSV Logger & Export/Exit UI (`MatchTelemetryLogger.cs`)
-- **Crash-Safe Per-Ball Telemetry ([`MatchTelemetryLogger.cs`](Assets/Scripts/Gameplay/MatchTelemetryLogger.cs)):**
-  - Automatically records every delivery (`Timestamp_IST`, `Ball_Number`, `Over_Ball`, `Bowler_Type`, `Delivery_Length`, `Batsman_Stance`, `Ball_Release_Speed_KMPH`, `Ball_PostBounce_Speed_KMPH`, `Pitch_Bounce_X/Z`, `Delivery_Line`, `Crease_Arrival_Height_M`, `Eye_Gaze_Target_At_Release`, `Ball_Tracking_Lock_Ratio_%`, `First_Eye_Fixation_Latency_MS`, `Avg_Gaze_Error_Deg`, `Bat_Contact_Made`, `Bat_Swing_Speed_MPS`, `Bat_Contact_Zone`, `Shot_Power_Exit_Speed_KMPH`, `Shot_Launch_Angle_Deg`, `Shot_Direction_Zone`, `Ball_Outcome`) into **`Desktop/CricketVR_MatchData/CricketVR_Telemetry_YYYYMMDD_HHMMSS.csv`**.
-- **VR Scoreboard `EXPORT CSV` & `EXIT` Buttons ([`VRScoreboardUI.cs`](Assets/Scripts/XR/VRScoreboardUI.cs)):**
-  - Clickable right below the Bowling Speed Meter to export CSV on demand or flush & quit cleanly.
+---
 
 ## Getting Started
 
@@ -203,4 +194,4 @@ Assets/
 2. Open [`Assets/Scenes/SampleScene.unity`](Assets/Scenes/SampleScene.unity).
 3. To test in **VR**, connect your **Meta Quest 3S / Quest Pro / Vive Pro Eye** via OpenXR and press **Play**.
 4. To test on **PC without a headset**, disconnect the headset link and press **Play** (`XR Interaction Simulator` activates automatically).
-5. Use **`[N]`** for Day/Night mode, **`[C]`** for Desktop Broadcast camera views, **`[Y]`** for the Eye-Tracking Research Lab, and **`[O]`** for Temporal Occlusion Training.
+5. Inside the Pavilion Dressing Room, select **`EASY` / `HARD`** and **`FREESTYLE` or `1 / 5 / 10 / 20 OVERS`**, walk out through the double glass doors onto the crease, tap the pitch for guard SFX/haptics, and start chasing the target!
